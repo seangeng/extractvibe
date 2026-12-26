@@ -39,11 +39,12 @@ function FingerprintIQTracker() {
   const location = useLocation();
 
   useEffect(() => {
-    const path = `${location.pathname}${location.search}`;
+    // Only the path: a query can hold a sign-in or reset token.
+    const path = location.pathname;
     void identifyPage(path).catch(() => {
       // Analytics must never affect the app shell.
     });
-  }, [location.pathname, location.search]);
+  }, [location.pathname]);
 
   return null;
 }
