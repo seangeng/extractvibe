@@ -23,6 +23,8 @@ async function identifyPage(path: string): Promise<void> {
   fingerprintClient ??= new FingerprintIQ({
     apiKey: FINGERPRINTIQ_PUBLIC_KEY,
     detectWallets: false,
+    // A signed ID in the browser, except where people must agree first, such as the EU and the UK.
+    persistence: "auto",
     timeout: 5_000,
   });
   await fingerprintClient.identify({
