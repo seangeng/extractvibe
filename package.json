@@ -38,7 +38,7 @@
   "dependencies": {
     "@asteasolutions/zod-to-openapi": "^8.4.3",
     "@better-auth/api-key": "^1.5.5",
-    "@fingerprintiq/js": "^0.8.0",
+    "@fingerprintiq/js": "^0.9.0",
     "@fingerprintiq/server": "^0.7.0",
     "@number-flow/react": "^0.6.0",
     "@radix-ui/react-dialog": "^1.1.4",
