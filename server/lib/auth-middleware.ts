@@ -8,6 +8,7 @@ export interface AuthResult {
   userId?: string;
   plan?: string;
   isAnonymous: boolean;
+  viaApiKey?: boolean;
 }
 
 /**
@@ -36,7 +37,7 @@ export async function resolveAuth(c: Context<{ Bindings: Env }>): Promise<AuthRe
     const result = await lookupApiKey(c.env, apiKey);
     if (result) {
       const plan = await getUserPlan(c.env, result.userId);
-      return { authenticated: true, userId: result.userId, plan, isAnonymous: false };
+      return { authenticated: true, userId: result.userId, plan, isAnonymous: false, viaApiKey: true };
     }
   }
 

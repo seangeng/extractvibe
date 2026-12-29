@@ -11,7 +11,9 @@ import {
   CardTitle,
 } from "~/components/ui/card";
 import { CodeBlock } from "~/components/docs/code-block";
+import { CreditNote } from "~/components/credit-note";
 import { api } from "~/lib/api";
+import { loadCredits, type Credits } from "~/lib/credits";
 import type { Extraction } from "~/lib/types";
 
 export function meta() {
@@ -21,6 +23,8 @@ export function meta() {
 export default function UsagePage() {
   const [credits, setCredits] = useState<number | null>(null);
   const [plan, setPlan] = useState<string>("free");
+  const [monthlyAllowance, setMonthlyAllowance] = useState(500);
+  const [note, setNote] = useState<Credits["note"]>(null);
   const [extractions, setExtractions] = useState<Extraction[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -28,13 +32,15 @@ export default function UsagePage() {
     async function fetchData() {
       try {
         const [creditsRes, historyRes] = await Promise.allSettled([
-          api.get<{ credits: number; plan: string }>("/api/credits"),
+          loadCredits(),
           api.get<{ extractions: Extraction[] }>("/api/extract/history"),
         ]);
 
         if (creditsRes.status === "fulfilled") {
           setCredits(creditsRes.value.credits);
           setPlan(creditsRes.value.plan || "free");
+          setMonthlyAllowance(creditsRes.value.monthlyAllowance);
+          setNote(creditsRes.value.note);
         }
         if (historyRes.status === "fulfilled") {
           setExtractions(historyRes.value.extractions || []);
@@ -46,7 +52,6 @@ export default function UsagePage() {
     fetchData();
   }, []);
 
-  const monthlyAllowance = plan === "free" ? 50 : 500;
   const creditsUsed = credits != null ? monthlyAllowance - credits : 0;
 
   // Count extractions from this month
@@ -75,6 +80,8 @@ export default function UsagePage() {
           Monitor your credit balance and extraction usage.
         </p>
       </div>
+
+      <CreditNote note={note} />
 
       {/* Plan Info */}
       <Card>
@@ -173,7 +180,7 @@ export default function UsagePage() {
 curl https://extractvibe.com/api/credits \\
   -H "x-api-key: ev_your_key"
 
-# Response: { "credits": 47, "plan": "free" }`}
+# Response: { "credits": 47, "plan": "free", "monthlyAllowance": 500 }`}
                 language="bash"
                 title="Credits endpoint"
               />

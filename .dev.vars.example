@@ -7,6 +7,10 @@ OPENROUTER_API_KEY=sk-or-v1-your-key-here
 # discovery as a fallback when URL probing finds nothing. ~$0.001 per query.
 # SERPER_API_KEY=your-key-here
 
+# Optional: FingerprintIQ secret key. Gives the free credits to each device once.
+# Use the public key of the same project in app/lib/visit.ts.
+# FINGERPRINTIQ_SECRET_KEY=
+
 # Optional: OAuth providers (comment out if not testing social login)
 # GITHUB_CLIENT_ID=
 # GITHUB_CLIENT_SECRET=

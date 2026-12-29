@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import type { Context } from "hono";
+import { checkVisit, linkVisit } from "@fingerprintiq/server";
 import type { Env } from "../env";
 import type { ExtractVibeBrandKit } from "../schema/v1";
 import { resolveAuth, isAdminUser, type AuthResult } from "../lib/auth-middleware";
@@ -14,6 +15,11 @@ import { sha256Hex, randomHex } from "../lib/crypto";
 import { AgentBootstrapRequest } from "../schema/api";
 
 export const apiRouter = new Hono<{ Bindings: Env }>();
+
+/** Monthly credits of the free plan: once per device, see claimFreeCredits. */
+const FREE_CREDITS = 500;
+/** Monthly credits of agent accounts, and of accounts without a device of their own. */
+const LIMITED_CREDITS = 25;
 
 /**
  * Block private, reserved, and loopback hostnames to prevent SSRF.
@@ -220,7 +226,7 @@ apiRouter.post("/agent/bootstrap", async (c) => {
     .run();
 
   // 4. Initialize credits for agent free tier
-  const agentCredits = 25;
+  const agentCredits = LIMITED_CREDITS;
   await c.env.DB.prepare(
     `INSERT INTO credit ("userId", balance, plan, "monthlyAllowance", "resetAt")
      VALUES (?, ?, 'free', ?, datetime('now', '+1 month'))`
@@ -586,9 +592,17 @@ apiRouter.get("/extract/:jobId/export/:format", async (c) => {
 // ---------------------------------------------------------------------------
 apiRouter.get("/credits", async (c) => {
   const auth = await withAuthAndRateLimit(c, "read");
-  const credits = await getUserCredits(c.env, auth.userId);
-  const plan = auth.plan || "free";
-  return c.json({ credits, plan });
+  return c.json(await readCredits(c.env, auth.userId));
+});
+
+// The dashboard sends the request ID of its own page view here while an account
+// has no credits yet, or only the limited ones. Not for API keys: agents have those.
+apiRouter.post("/credits", async (c) => {
+  const auth = await withAuthAndRateLimit(c, "read");
+  if (auth.viaApiKey) return c.json({ error: "Open the dashboard to get your free credits." }, 403);
+  const body = await c.req.json<{ requestId?: unknown } | null>().catch(() => null);
+  const note = await claimFreeCredits(c, auth.userId, body?.requestId);
+  return c.json({ ...(await readCredits(c.env, auth.userId)), note });
 });
 
 // ---------------------------------------------------------------------------
@@ -755,20 +769,94 @@ async function withAuthAndRateLimit(
   return auth as AuthResult & { authenticated: true; userId: string };
 }
 
-async function getUserCredits(env: Env, userId: string): Promise<number> {
-  const row = await env.DB.prepare(
-    `SELECT balance FROM credit WHERE "userId" = ?`
-  ).bind(userId).first<{ balance: number }>();
+interface CreditRow {
+  balance: number;
+  plan: string;
+  monthlyAllowance: number;
+}
 
-  if (!row) {
-    await env.DB.prepare(
-      `INSERT INTO credit ("userId", balance, plan, "monthlyAllowance", "resetAt")
-       VALUES (?, 500, 'free', 500, datetime('now', '+1 month'))`
-    ).bind(userId).run();
-    return 500;
+function getCreditRow(env: Env, userId: string): Promise<CreditRow | null> {
+  return env.DB.prepare(
+    `SELECT balance, plan, "monthlyAllowance" FROM credit WHERE "userId" = ?`
+  ).bind(userId).first<CreditRow>();
+}
+
+/** What an account has before its device was checked. Without a FingerprintIQ key nothing is checked. */
+function startingCredits(env: Env): number {
+  return env.FINGERPRINTIQ_SECRET_KEY ? LIMITED_CREDITS : FREE_CREDITS;
+}
+
+async function readCredits(env: Env, userId: string) {
+  const row = await getCreditRow(env, userId);
+  const { balance, plan, monthlyAllowance } =
+    row ?? { balance: startingCredits(env), plan: "free", monthlyAllowance: startingCredits(env) };
+  return { credits: balance, plan, monthlyAllowance };
+}
+
+async function getUserCredits(env: Env, userId: string): Promise<number> {
+  const row = await getCreditRow(env, userId);
+  if (row) return row.balance;
+
+  const credits = startingCredits(env);
+  await env.DB.prepare(
+    `INSERT OR IGNORE INTO credit ("userId", balance, plan, "monthlyAllowance", "resetAt")
+     VALUES (?, ?, 'free', ?, datetime('now', '+1 month'))`
+  ).bind(userId, credits, credits).run();
+  return credits;
+}
+
+/**
+ * Give an account its free credits: 500 a month for a device that has not had
+ * them, 25 otherwise. An account with 25 can come back with a visit from a new
+ * device, and goes up to 500 once. Returns why it has 25, for the dashboard to say.
+ */
+async function claimFreeCredits(
+  c: Context<{ Bindings: Env }>,
+  userId: string,
+  requestId: unknown
+): Promise<"device_used" | "not_checked" | null> {
+  const { DB, FINGERPRINTIQ_SECRET_KEY: secretKey } = c.env;
+  const row = await getCreditRow(c.env, userId);
+  if (row && (row.plan !== "free" || row.monthlyAllowance !== LIMITED_CREDITS)) return null;
+
+  let note: "device_used" | "not_checked" | null = null;
+  if (secretKey) {
+    // Request IDs are UUIDs. Anything else could make FingerprintIQ answer with an error, which looks like an outage.
+    const id = typeof requestId === "string" && /^[0-9a-f-]{36}$/i.test(requestId) ? requestId : null;
+    const { visit, isBlocked, problem } = await checkVisit(id, { secretKey, use: "free-credits" });
+    if (isBlocked) {
+      note = "not_checked";
+    } else if (problem === "unavailable") {
+      // An outage never costs a new account its credits. One that has 25 already waits for the next visit.
+      note = row ? "not_checked" : null;
+    } else if (!visit) {
+      note = "not_checked";
+    } else if (!visit.identity?.lowEntropy) {
+      // With low entropy the ID can belong to many devices, so it proves nothing.
+      await DB.prepare(
+        `INSERT OR IGNORE INTO free_credit_device ("visitorId", "userId") VALUES (?, ?)`
+      ).bind(visit.visitorId, userId).run();
+      const holder = await DB.prepare(
+        `SELECT "userId" FROM free_credit_device WHERE "visitorId" = ?`
+      ).bind(visit.visitorId).first<{ userId: string }>();
+      if (holder?.userId !== userId) note = "device_used";
+    }
+    if (visit) c.executionCtx.waitUntil(linkVisit(visit.requestId, userId, { secretKey }));
   }
 
-  return row.balance;
+  if (note) {
+    await getUserCredits(c.env, userId); // Creates the row with 25 when there is none.
+    return note;
+  }
+
+  // The allowance changes with the balance, so the same account cannot be raised twice.
+  await DB.prepare(
+    `INSERT INTO credit ("userId", balance, plan, "monthlyAllowance", "resetAt")
+     VALUES (?1, ?2, 'free', ?2, datetime('now', '+1 month'))
+     ON CONFLICT ("userId") DO UPDATE SET balance = balance + ?2 - ?3, "monthlyAllowance" = ?2
+     WHERE plan = 'free' AND "monthlyAllowance" = ?3`
+  ).bind(userId, FREE_CREDITS, LIMITED_CREDITS).run();
+  return null;
 }
 
 async function deductCredit(env: Env, userId: string): Promise<boolean> {

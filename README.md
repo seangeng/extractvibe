@@ -122,7 +122,7 @@ Condensed extraction for `stripe.com`:
 ### Cloud (hosted)
 
 1. Visit [extractvibe.com](https://extractvibe.com)
-2. Sign up — 500 free extractions per month
+2. Sign up — 500 free extractions per month, once per device
 3. Enter a URL, get a brand kit
 
 ### Self-Host
@@ -156,7 +156,9 @@ npx wrangler secret put BETTER_AUTH_URL           # your deployed URL, e.g. http
 npx wrangler secret put OPENROUTER_API_KEY        # your OpenRouter API key
 
 # 6. Run database migrations
-npx wrangler d1 execute extractvibe-db --remote --file=server/db/migrations/0001_initial.sql
+for file in server/db/migrations/*.sql; do
+  npx wrangler d1 execute extractvibe-db --remote --file="$file"
+done
 
 # 7. Deploy
 npm run deploy
@@ -169,6 +171,12 @@ cp .dev.vars.example .dev.vars    # fill in secrets
 npm run dev                        # starts at localhost:5173
 npm run test                       # verify everything works
 ```
+
+#### Free credits, once per device
+
+When a new account opens the dashboard, [FingerprintIQ](https://fingerprintiq.com) checks the visit, and the ID of the device is saved with the account that got the 500 free credits. Another account on that device gets 25 a month, and so does a bot or a visit that could not be checked.
+
+On your own server this is off, and every account gets 500. To turn it on, put the public key of your FingerprintIQ project in `app/lib/visit.ts` and set the secret key of the same project with `npx wrangler secret put FINGERPRINTIQ_SECRET_KEY`. Delete that secret to turn it off.
 
 ## API
 

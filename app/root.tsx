@@ -9,43 +9,15 @@ import {
 } from "react-router";
 import type { LinksFunction } from "react-router";
 import { useEffect } from "react";
+import { identifyPage } from "./lib/visit";
 import "./styles/app.css";
-
-const FINGERPRINTIQ_PUBLIC_KEY =
-  "fiq_live_e6ec58cc2736f4694ce7e6f67b7391cc8e0ba1d0468b6cbe4c2c1f78502e608f";
-
-let fingerprintClient: {
-  identify: (options?: { tag?: unknown; timeout?: number }) => Promise<unknown>;
-} | null = null;
-
-async function identifyPage(path: string): Promise<void> {
-  const { default: FingerprintIQ } = await import("@fingerprintiq/js");
-  fingerprintClient ??= new FingerprintIQ({
-    apiKey: FINGERPRINTIQ_PUBLIC_KEY,
-    detectWallets: false,
-    // A signed ID in the browser, except where people must agree first, such as the EU and the UK.
-    persistence: "auto",
-    timeout: 5_000,
-  });
-  await fingerprintClient.identify({
-    tag: {
-      app: "extractvibe",
-      surface: "web",
-      path,
-    },
-    timeout: 5_000,
-  });
-}
 
 function FingerprintIQTracker() {
   const location = useLocation();
 
   useEffect(() => {
     // Only the path: a query can hold a sign-in or reset token.
-    const path = location.pathname;
-    void identifyPage(path).catch(() => {
-      // Analytics must never affect the app shell.
-    });
+    identifyPage(location.pathname);
   }, [location.pathname]);
 
   return null;

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router";
+import { Link, useLoaderData, useNavigate } from "react-router";
 import { Loader2, Github } from "lucide-react";
 import { signIn } from "~/lib/auth-client";
 import { Button } from "~/components/ui/button";
@@ -14,6 +14,13 @@ import {
   CardTitle,
 } from "~/components/ui/card";
 import { signUp } from "~/lib/auth-client";
+import type { Env } from "../../server/env";
+import type { Route } from "./+types/sign-up";
+
+export function loader({ context }: Route.LoaderArgs) {
+  const { env } = context.cloudflare as { env: Env };
+  return { checksDevice: Boolean(env.FINGERPRINTIQ_SECRET_KEY) };
+}
 
 export function meta() {
   return [
@@ -26,6 +33,7 @@ export function meta() {
 }
 
 export default function SignUpPage() {
+  const { checksDevice } = useLoaderData<typeof loader>();
   const navigate = useNavigate();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -214,6 +222,18 @@ export default function SignUpPage() {
                 )}
               </Button>
             </form>
+            {checksDevice && (
+              <p className="mt-4 text-center text-xs leading-relaxed text-[hsl(var(--muted-foreground))]">
+                The 500 free credits a month go to each device once. We check this with{" "}
+                <a
+                  href="https://fingerprintiq.com"
+                  className="underline underline-offset-2 hover:text-[hsl(var(--foreground))]"
+                >
+                  FingerprintIQ
+                </a>{" "}
+                and keep an ID of your device with your account.
+              </p>
+            )}
           </CardContent>
           <CardFooter className="justify-center">
             <p className="text-sm text-[hsl(var(--muted-foreground))]">
