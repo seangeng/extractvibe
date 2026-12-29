@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import type { Context } from "hono";
+import { HTTPException } from "hono/http-exception";
 import { checkVisit, linkVisit } from "@fingerprintiq/server";
 import type { Env } from "../env";
 import type { ExtractVibeBrandKit } from "../schema/v1";
@@ -737,7 +738,7 @@ apiRouter.post("/claim/:token", async (c) => {
 /**
  * Resolve auth and apply rate limiting in one call.
  * Returns the auth result and sets rate limit headers.
- * Throws a Response if rate limited.
+ * Throws the answer to send if rate limited.
  */
 async function withRateLimit(
   c: Context<{ Bindings: Env }>,
@@ -749,7 +750,7 @@ async function withRateLimit(
   const clientId = getClientId(c, auth.userId);
   const tier = getTier(auth.plan || null, auth.authenticated);
   const rl = await checkRateLimit(c.env, clientId, `${tier}:${action}`);
-  if (!rl.allowed) throw rateLimitResponse(c, rl);
+  if (!rl.allowed) throw new HTTPException(429, { res: rateLimitResponse(c, rl) });
   setRateLimitHeaders(c, rl);
   return auth;
 }
@@ -764,7 +765,7 @@ async function withAuthAndRateLimit(
 ): Promise<AuthResult & { authenticated: true; userId: string }> {
   const auth = await withRateLimit(c, action);
   if (!auth.authenticated || !auth.userId) {
-    throw c.json({ error: "Unauthorized" }, 401);
+    throw new HTTPException(401, { res: c.json({ error: "Unauthorized" }, 401) });
   }
   return auth as AuthResult & { authenticated: true; userId: string };
 }

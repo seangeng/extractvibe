@@ -298,3 +298,24 @@ it("signs people in with the address that Cloudflare saw", async () => {
   const session = await env.DB.prepare(`SELECT "ipAddress" FROM session WHERE "userId" = ?`).bind(id).first();
   expect(session).toEqual({ ipAddress: "198.51.100.7" });
 });
+
+describe("a refusal is an answer, not a crash", () => {
+  it("asks a stranger to sign in", async () => {
+    for (const method of ["GET", "POST"]) {
+      const response = await call("/api/credits", {}, method === "POST" ? {} : undefined, method);
+      expect(response.status).toBe(401);
+      expect(await response.json()).toEqual({ error: "Unauthorized" });
+    }
+  });
+
+  it("says when to come back after too many requests", async () => {
+    const person = await signUp();
+    await read(person);
+    const { keys } = await env.CACHE.list();
+    for (const { name } of keys.filter(({ name }) => name.includes(person.id))) await env.CACHE.put(name, "100000");
+    const response = await call("/api/credits", person.headers);
+    expect(response.status).toBe(429);
+    expect(Number(response.headers.get("retry-after"))).toBeGreaterThan(0);
+    expect(await response.json()).toMatchObject({ error: "Rate limit exceeded" });
+  });
+});
