@@ -768,14 +768,14 @@ with open("stripe-variables.css", "w") as f:
     slug: "credits",
     title: "Get credit balance",
     description:
-      "Returns the current credit balance and plan for the authenticated user. Free accounts start with 500 credits that reset monthly.",
+      "Returns the current credit balance and plan for the authenticated user. Free accounts get 500 credits a month, once per device, or 25 when the device already used them on another account.",
     auth: "required",
     rateLimit: "Read tier",
     responses: [
       {
         status: 200,
         description: "Credit balance",
-        body: JSON.stringify({ credits: 47, plan: "free" }, null, 2),
+        body: JSON.stringify({ credits: 47, plan: "free", monthlyAllowance: 500 }, null, 2),
       },
       {
         status: 401,

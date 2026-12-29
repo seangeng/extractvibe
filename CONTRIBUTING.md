@@ -14,7 +14,7 @@ Thanks for your interest in contributing! This guide will get you up and running
    npx wrangler kv namespace create CACHE
    npx wrangler r2 bucket create extractvibe-assets
    ```
-6. Run migration: `npx wrangler d1 execute extractvibe-db --local --file=server/db/migrations/0001_initial.sql`
+6. Run each migration in order: `for file in server/db/migrations/*.sql; do npx wrangler d1 execute extractvibe-db --local --file="$file"; done`
 7. `npm run dev` — starts at http://localhost:5173
 
 ### Verify your setup

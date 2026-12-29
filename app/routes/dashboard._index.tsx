@@ -21,9 +21,11 @@ import {
   CardTitle,
 } from "~/components/ui/card";
 import { api } from "~/lib/api";
+import { loadCredits, type Credits } from "~/lib/credits";
 import type { Extraction, ApiKeyItem } from "~/lib/types";
 import { StatusBadge } from "~/components/status-badge";
 import { CodeBlock } from "~/components/docs/code-block";
+import { CreditNote } from "~/components/credit-note";
 
 export function meta() {
   return [{ title: "Dashboard — ExtractVibe" }];
@@ -31,7 +33,7 @@ export function meta() {
 
 export default function DashboardIndex() {
   const [url, setUrl] = useState("");
-  const [credits, setCredits] = useState<number | null>(null);
+  const [credits, setCredits] = useState<Credits | null>(null);
   const [extractions, setExtractions] = useState<Extraction[]>([]);
   const [keyCount, setKeyCount] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
@@ -40,15 +42,11 @@ export default function DashboardIndex() {
   useEffect(() => {
     async function fetchData() {
       try {
-        const [creditsRes, historyRes, keysRes] = await Promise.allSettled([
-          api.get<{ credits: number }>("/api/credits"),
+        const [historyRes, keysRes] = await Promise.allSettled([
           api.get<{ extractions: Extraction[] }>("/api/extract/history"),
           api.get<{ keys: ApiKeyItem[] }>("/api/keys"),
         ]);
 
-        if (creditsRes.status === "fulfilled") {
-          setCredits(creditsRes.value.credits);
-        }
         if (historyRes.status === "fulfilled") {
           setExtractions(historyRes.value.extractions || []);
         }
@@ -60,12 +58,14 @@ export default function DashboardIndex() {
       }
     }
     fetchData();
+    // On its own: a new account waits here for the check of its device.
+    loadCredits().then(setCredits, () => {});
   }, []);
 
   const stats = [
     {
       label: "Credits Remaining",
-      value: credits != null ? String(credits) : "—",
+      value: credits ? String(credits.credits) : "—",
       description: "available credits",
       icon: Zap,
       color: "text-[hsl(var(--muted-foreground))]",
@@ -107,6 +107,8 @@ export default function DashboardIndex() {
           Welcome back. Extract brand kits from any website.
         </p>
       </div>
+
+      <CreditNote note={credits?.note} />
 
       {/* Quick Extract */}
       <Card className="border-t-2 border-t-[hsl(var(--primary))]">

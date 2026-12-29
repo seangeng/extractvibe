@@ -61,6 +61,7 @@ export const JobStatusResponse = z.object({
 export const CreditsResponse = z.object({
   credits: z.number(),
   plan: z.string(),
+  monthlyAllowance: z.number(),
 });
 
 // ─── API Keys ───────────────────────────────────────────────────────

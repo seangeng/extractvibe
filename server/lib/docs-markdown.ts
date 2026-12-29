@@ -951,7 +951,8 @@ print(f"{data['credits']} credits remaining ({data['plan']} plan)")
 \`\`\`json
 {
   "credits": 497,
-  "plan": "free"
+  "plan": "free",
+  "monthlyAllowance": 500
 }
 \`\`\`
 
@@ -974,6 +975,7 @@ print(f"{data['credits']} credits remaining ({data['plan']} plan)")
 ### Notes
 
 - Each \`POST /api/extract\` call consumes 1 credit.
+- The 500 free credits go to each device once. Open the dashboard to get them: we check the device there. An account whose device already used them on another account, or could not be checked, gets 25 a month.
 - Anonymous users do not have a credit balance -- they are limited to 3 extractions per day by IP.
 - Credits reset automatically on the 1st of each month at 00:00 UTC.
 `;

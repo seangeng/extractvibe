@@ -25,6 +25,8 @@ export function createAuth(env: Env) {
     },
     advanced: {
       database: { transaction: false },
+      // Cloudflare sets this one itself. Without it the limit on sign-in tries sees no address.
+      ipAddress: { ipAddressHeaders: ["cf-connecting-ip"] },
     },
   });
 }

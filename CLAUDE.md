@@ -143,6 +143,7 @@ extractvibe/
 | GET | `/api/extract/history` | Session/API key | Extraction history for authenticated user |
 | GET | `/api/brand/:domain` | Optional | Cached brand kit lookup by domain |
 | GET | `/api/credits` | Session/API key | Get user credit balance |
+| POST | `/api/credits` | Session | Dashboard only: sends the request ID of the page view, so that a new device gets the 500 free credits |
 | POST | `/api/keys` | Session/API key | Create new API key |
 | GET | `/api/keys` | Session/API key | List active (non-revoked) API keys |
 | DELETE | `/api/keys/:id` | Session/API key | Revoke an API key |
@@ -169,6 +170,7 @@ extractvibe/
 BETTER_AUTH_SECRET=             # Min 32 chars. Auth encryption key
 BETTER_AUTH_URL=                # e.g. https://extractvibe.com (or http://localhost:5173 for dev)
 OPENROUTER_API_KEY=             # sk-or-v1-... for fallback AI provider
+FINGERPRINTIQ_SECRET_KEY=       # Optional. Free credits once per device. Without it every account gets 500
 
 # Vars (set in wrangler.jsonc)
 ADMIN_USER_IDS=                 # Comma-separated Better Auth user IDs
@@ -268,6 +270,7 @@ const result = await openRouterCompletion(env.OPENROUTER_API_KEY, messages, {
 | 2026-03-20 | Agent bootstrap endpoint for LLM self-provisioning | AI agents can get API keys without human interaction. 5 credits, 30-day expiry unless claimed |
 | 2026-03-20 | API docs served as markdown at `/docs/*.md` | Optimized for both human developers (interactive /docs page) and LLMs (raw .md files) |
 | 2026-03-20 | Skip ai-plugin.json (dead standard) | OpenAI deprecated plugins in 2024. Invest in MCP + OpenAPI + llms.txt instead |
+| 2026-12-29 | 500 free credits once per device, 25 otherwise | FingerprintIQ checks the page view. No key, an outage or a device that looks like many others means 500, so honest people lose nothing |
 
 ---
 
@@ -336,6 +339,11 @@ const result = await openRouterCompletion(env.OPENROUTER_API_KEY, messages, {
 - Added `/.well-known/openapi.json` redirect, doc pages in sitemap.xml
 - Key decisions: Serper.dev over Firecrawl (1500x cheaper), URL probing first (free), agent bootstrap for LLM-first API access
 - What's next: MCP server (Phase 2-3), x402 micropayments (Phase 4), OAuth 2.1 for MCP auth
+
+### 2026-12-29 — Free credits once per device
+- `POST /api/credits` checks the page view with FingerprintIQ (`claimFreeCredits` in `server/api/index.ts`) and saves the device in `free_credit_device` (migration 0004)
+- `GET /api/credits` only reads now, and also returns `monthlyAllowance`. The dashboard uses `loadCredits` in `app/lib/credits.ts`
+- Better Auth reads the caller's address from `cf-connecting-ip`
 
 ---
 
