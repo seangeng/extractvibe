@@ -13,6 +13,7 @@ import {
   type CodeExample,
   type EndpointDoc,
 } from "~/lib/docs-data";
+import { MESSAGE_FORM, openMessageForm } from "~/lib/support-chat";
 
 export function meta() {
   return [
@@ -591,7 +592,15 @@ fetch("/api/credits", { credentials: "include" });`}
             <footer className="border-t border-[hsl(var(--border))] py-16">
               <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                 <p className="text-sm text-[hsl(var(--muted-foreground))]">
-                  Need help? Open an issue on{" "}
+                  Need help?{" "}
+                  <a
+                    href={MESSAGE_FORM}
+                    onClick={openMessageForm}
+                    className="font-medium text-[hsl(var(--foreground))] underline underline-offset-4"
+                  >
+                    Send us a message
+                  </a>{" "}
+                  or open an issue on{" "}
                   <a
                     href="https://github.com/seangeng/extractvibe"
                     target="_blank"

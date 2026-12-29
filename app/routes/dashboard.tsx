@@ -9,9 +9,11 @@ import {
   Menu,
   LayoutDashboard,
   BarChart3,
+  LifeBuoy,
 } from "lucide-react";
 import { Button } from "~/components/ui/button";
 import { signOut } from "~/lib/auth-client";
+import { leaveChat, MESSAGE_FORM, openMessageForm } from "~/lib/support-chat";
 import { cn } from "~/lib/utils";
 import type { Route } from "./+types/dashboard";
 
@@ -38,7 +40,7 @@ export default function DashboardLayout() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   async function handleSignOut() {
-    await signOut();
+    await Promise.all([signOut(), leaveChat()]);
     window.location.href = "/";
   }
 
@@ -87,6 +89,17 @@ export default function DashboardLayout() {
             onClick={() => setSidebarOpen(false)}
           />
         ))}
+        <a
+          href={MESSAGE_FORM}
+          onClick={(event) => {
+            setSidebarOpen(false);
+            openMessageForm(event);
+          }}
+          className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm min-h-[44px] text-[hsl(var(--muted-foreground))] transition-colors hover:bg-[hsl(var(--muted))] hover:text-[hsl(var(--foreground))]"
+        >
+          <LifeBuoy className="h-4 w-4" />
+          Support
+        </a>
       </nav>
       <div className="border-t border-[hsl(var(--border))] p-4">
         <div className="flex items-center gap-3">
