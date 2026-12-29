@@ -9,6 +9,8 @@ import {
 } from "react-router";
 import type { LinksFunction } from "react-router";
 import { useEffect } from "react";
+import { useSession } from "./lib/auth-client";
+import { setCustomer, showChat } from "./lib/support-chat";
 import { identifyPage } from "./lib/visit";
 import "./styles/app.css";
 
@@ -19,6 +21,18 @@ function FingerprintIQTracker() {
     // Only the path: a query can hold a sign-in or reset token.
     identifyPage(location.pathname);
   }, [location.pathname]);
+
+  return null;
+}
+
+function SupportChat() {
+  const { pathname, search } = useLocation();
+  const { data: session } = useSession();
+  const name = session?.user.name;
+  const email = session?.user.email;
+
+  useEffect(() => setCustomer(email ? { name: name ?? "", email } : null), [name, email]);
+  useEffect(() => showChat(pathname + search), [pathname, search]);
 
   return null;
 }
@@ -83,6 +97,7 @@ export default function App() {
   return (
     <div id="main-content">
       <FingerprintIQTracker />
+      <SupportChat />
       <Outlet />
     </div>
   );

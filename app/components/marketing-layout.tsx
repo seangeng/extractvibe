@@ -2,6 +2,7 @@ import { Link } from "react-router";
 import { ArrowUpRight, Github } from "lucide-react";
 import { Button } from "~/components/ui/button";
 import { useSession } from "~/lib/auth-client";
+import { MESSAGE_FORM, openMessageForm } from "~/lib/support-chat";
 
 const footerColumns: Array<{
   heading: string;
@@ -77,7 +78,7 @@ const footerColumns: Array<{
       { label: "Privacy Policy", href: "/privacy" },
       { label: "Terms of Service", href: "/terms" },
       { label: "Status", href: "/status" },
-      { label: "Contact", href: "/about" },
+      { label: "Contact", href: MESSAGE_FORM },
       { label: "Brand Kit", href: "/brand/extractvibe.com" },
       { label: "llms.txt", href: "/llms.txt" },
     ],
@@ -98,6 +99,19 @@ function FooterColumn({
       </p>
       <ul className="mt-4 space-y-2.5">
         {links.map((link) => {
+          if (link.href === MESSAGE_FORM) {
+            return (
+              <li key={link.label}>
+                <a
+                  href={link.href}
+                  onClick={openMessageForm}
+                  className="text-sm text-[hsl(var(--muted-foreground))] transition-colors hover:text-[hsl(var(--foreground))]"
+                >
+                  {link.label}
+                </a>
+              </li>
+            );
+          }
           const isExternal = link.external || link.href.startsWith("http");
           if (isExternal) {
             return (
