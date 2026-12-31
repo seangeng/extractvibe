@@ -74,10 +74,8 @@ const footerColumns: Array<{
     links: [
       { label: "About", href: "/about" },
       { label: "Changelog", href: "/changelog" },
-      { label: "Blog", href: "/blog" },
       { label: "Privacy Policy", href: "/privacy" },
       { label: "Terms of Service", href: "/terms" },
-      { label: "Status", href: "/status" },
       { label: "Contact", href: MESSAGE_FORM },
       { label: "Brand Kit", href: "/brand/extractvibe.com" },
       { label: "llms.txt", href: "/llms.txt" },
