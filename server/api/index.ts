@@ -4,6 +4,7 @@ import { HTTPException } from "hono/http-exception";
 import { checkVisit, linkVisit } from "@fingerprintiq/server";
 import type { Env } from "../env";
 import type { ExtractVibeBrandKit } from "../schema/v1";
+import { createAuth } from "../lib/auth";
 import { resolveAuth, isAdminUser, type AuthResult } from "../lib/auth-middleware";
 import {
   checkRateLimit,
@@ -12,7 +13,7 @@ import {
   getClientId,
   getTier,
 } from "../lib/rate-limit";
-import { sha256Hex, randomHex } from "../lib/crypto";
+import { hmacSha256Hex, sha256Hex, randomHex } from "../lib/crypto";
 import { AgentBootstrapRequest } from "../schema/api";
 
 export const apiRouter = new Hono<{ Bindings: Env }>();
@@ -604,6 +605,19 @@ apiRouter.post("/credits", async (c) => {
   const body = await c.req.json<{ requestId?: unknown } | null>().catch(() => null);
   const note = await claimFreeCredits(c, auth.userId, body?.requestId);
   return c.json({ ...(await readCredits(c.env, auth.userId)), note });
+});
+
+// ---------------------------------------------------------------------------
+// Support chat — proves to RogerIQ who is signed in (browser session only)
+// ---------------------------------------------------------------------------
+apiRouter.get("/support-signature", async (c) => {
+  const session = await createAuth(c.env).api.getSession({ headers: c.req.raw.headers });
+  const secret = c.env.ROGERIQ_WIDGET_SECRET;
+  // Anyone can sign up with an address that isn't theirs, so only a verified one counts.
+  const signature =
+    secret && session?.user.emailVerified ? await hmacSha256Hex(secret, session.user.email.toLowerCase()) : null;
+  c.header("Cache-Control", "private, no-store");
+  return c.json({ signature });
 });
 
 // ---------------------------------------------------------------------------
