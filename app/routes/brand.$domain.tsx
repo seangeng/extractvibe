@@ -1,11 +1,13 @@
 import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { Link, useRevalidator } from "react-router";
-import { Globe, Check, X, Code2, Loader2, Eye, Braces, Copy, ChevronDown, ChevronRight, Download, FileText, ExternalLink } from "lucide-react";
+import { Globe, Check, X, Code2, Loader2, Eye, Braces, Copy, ChevronDown, ChevronRight, Download, FileText, ExternalLink, ArrowUpRight } from "lucide-react";
 import { Button } from "~/components/ui/button";
 import { Badge } from "~/components/ui/badge";
 import { cn } from "~/lib/utils";
 import { CodeBlock } from "~/components/docs/code-block";
 import { MarketingFooter } from "~/components/marketing-layout";
+import { trackSiteEvent } from "~/lib/analytics";
+import { getRelatedBrands } from "~/lib/curated-brands";
 import type { Route } from "./+types/brand.$domain";
 import type { Env } from "../../server/env";
 import type {
@@ -507,6 +509,171 @@ function TypeScalePreview({ scale, families }: { scale: TypeScale; families?: Fo
   );
 }
 
+// ─── Instant Code & Token Export Panel ───────────────────────────────────
+
+type ExportTabKey = "tailwind" | "css" | "tokens" | "mcp";
+
+function buildMcpSnippet(domain: string): string {
+  return `// Claude Desktop / Cursor MCP config
+{
+  "mcpServers": {
+    "extractvibe": {
+      "command": "npx",
+      "args": ["-y", "extractvibe-mcp"],
+      "env": { "EXTRACTVIBE_API_KEY": "ev_your_key" }
+    }
+  }
+}
+
+// Or fetch ${domain} tokens directly with zero auth:
+// curl https://extractvibe.com/api/brand/${domain}/export/tailwind
+// curl https://extractvibe.com/api/brand/${domain}/export/css
+// curl https://extractvibe.com/api/brand/${domain}/export/tokens
+// curl https://extractvibe.com/api/brand/${domain}/design.md > DESIGN.md`;
+}
+
+function InstantTokenExport({ domain }: { domain: string }) {
+  const [activeTab, setActiveTab] = useState<ExportTabKey>("tailwind");
+  const [cache, setCache] = useState<Partial<Record<ExportTabKey, string>>>({
+    mcp: buildMcpSnippet(domain),
+  });
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    if (activeTab === "mcp" || cache[activeTab] !== undefined) return;
+    let cancelled = false;
+    setLoading(true);
+    setError(null);
+    fetch(`/api/brand/${domain}/export/${activeTab}`)
+      .then((res) => {
+        if (!res.ok) throw new Error(`Export unavailable (${res.status})`);
+        return res.text();
+      })
+      .then((text) => {
+        if (!cancelled) {
+          setCache((prev) => ({ ...prev, [activeTab]: text }));
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setError("Could not load export for this brand.");
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTab, domain, cache]);
+
+  const content = cache[activeTab] ?? "";
+  const tabs: Array<{ key: ExportTabKey; label: string; ext: string }> = [
+    { key: "tailwind", label: "Tailwind v4", ext: "tailwind-theme.css" },
+    { key: "css", label: "CSS Variables", ext: "variables.css" },
+    { key: "tokens", label: "W3C Tokens", ext: "design-tokens.json" },
+    { key: "mcp", label: "MCP / cURL", ext: "mcp-config.json" },
+  ];
+
+  const handleCopy = () => {
+    if (!content) return;
+    navigator.clipboard.writeText(content).then(() => {
+      setCopied(true);
+      trackSiteEvent("brand_export_copy", `${domain}:${activeTab}`);
+      setTimeout(() => setCopied(false), 2000);
+    });
+  };
+
+  return (
+    <section className="mx-auto max-w-4xl px-4 py-12 sm:px-6">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <p className="text-[11px] font-medium uppercase tracking-[0.2em] text-[hsl(var(--muted-foreground))]">
+            Instant export
+          </p>
+          <h2 className="mt-2 text-xl font-semibold">
+            Export {domain} tokens with zero signup
+          </h2>
+        </div>
+        <div className="flex items-center gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={handleCopy}
+            disabled={!content}
+            className="min-h-[44px] cursor-pointer gap-1.5 sm:min-h-0"
+          >
+            {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+            {copied ? "Copied" : "Copy"}
+          </Button>
+          {activeTab !== "mcp" && (
+            <Button
+              asChild
+              variant="outline"
+              size="sm"
+              className="min-h-[44px] cursor-pointer gap-1.5 sm:min-h-0"
+            >
+              <a
+                href={`/api/brand/${domain}/export/${activeTab}?download=1`}
+                onClick={() => trackSiteEvent("brand_export_download", `${domain}:${activeTab}`)}
+              >
+                <Download className="h-3.5 w-3.5" />
+                Download
+              </a>
+            </Button>
+          )}
+        </div>
+      </div>
+
+      {/* Format tabs */}
+      <div className="mt-5 flex flex-wrap gap-2" role="tablist" aria-label="Export formats">
+        {tabs.map((tab) => {
+          const isActive = activeTab === tab.key;
+          return (
+            <button
+              key={tab.key}
+              type="button"
+              role="tab"
+              aria-selected={isActive}
+              onClick={() => {
+                setActiveTab(tab.key);
+                trackSiteEvent("brand_export_tab", `${domain}:${tab.key}`);
+              }}
+              className={cn(
+                "min-h-[44px] cursor-pointer rounded-full border px-4 py-2 text-xs font-medium transition-colors sm:min-h-[36px]",
+                isActive
+                  ? "border-[hsl(var(--foreground))] bg-[hsl(var(--foreground))] text-[hsl(var(--background))]"
+                  : "border-[hsl(var(--border))] bg-transparent text-[hsl(var(--muted-foreground))] hover:border-[hsl(var(--foreground))]/40 hover:text-[hsl(var(--foreground))]"
+              )}
+            >
+              {tab.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Output frame */}
+      <div className="mt-4 overflow-hidden rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--card))]">
+        {loading && !content ? (
+          <div className="flex items-center justify-center gap-2 px-5 py-10 text-sm text-[hsl(var(--muted-foreground))]">
+            <Loader2 className="h-4 w-4 animate-spin" />
+            Loading {activeTab} export...
+          </div>
+        ) : error ? (
+          <div className="px-5 py-10 text-center text-sm text-[hsl(var(--muted-foreground))]">
+            {error}
+          </div>
+        ) : (
+          <pre className="max-h-[340px] overflow-auto p-5 font-mono text-xs leading-relaxed">
+            <code>{content}</code>
+          </pre>
+        )}
+      </div>
+    </section>
+  );
+}
+
 // ─── DESIGN.md Panel ─────────────────────────────────────────────────────
 
 function DesignMdPanel({ domain, designMd }: { domain: string; designMd: string | null }) {
@@ -658,17 +825,17 @@ function DeveloperAccess({ domain, jobId }: { domain: string; jobId?: string }) 
     {
       label: "cURL",
       language: "bash",
-      code: `# Fetch the full brand kit
-curl ${resultEndpoint} \\
-  -H "x-api-key: ev_your_key"
+      code: `# Fetch the full brand kit JSON (no API key needed for cached brands)
+curl ${resultEndpoint}
 
 # Export as CSS variables
-curl ${resultEndpoint.replace("/result", "/export/css").replace(`/brand/${domain}`, "/extract/JOB_ID/export/css")} \\
-  -H "x-api-key: ev_your_key"
+curl https://extractvibe.com/api/brand/${domain}/export/css
 
-# Export as Tailwind config
-curl ${resultEndpoint.replace("/result", "/export/tailwind").replace(`/brand/${domain}`, "/extract/JOB_ID/export/tailwind")} \\
-  -H "x-api-key: ev_your_key"`,
+# Export as Tailwind v4 @theme block
+curl https://extractvibe.com/api/brand/${domain}/export/tailwind
+
+# Download Google-spec DESIGN.md
+curl https://extractvibe.com/api/brand/${domain}/design.md > DESIGN.md`,
     },
     {
       label: "JavaScript",
@@ -979,19 +1146,22 @@ function JsonApiView({ kit, domain }: { kit: ExtractVibeBrandKit; domain: string
         <p className="mb-3 font-mono text-[10px] font-medium uppercase tracking-[0.2em] text-neutral-600">
           Export formats
         </p>
-        <div className="grid gap-2 sm:grid-cols-4">
-          {["css", "tailwind", "markdown", "tokens"].map((fmt) => (
+        <div className="grid gap-2 sm:grid-cols-5">
+          {[
+            { fmt: "css", label: ".css" },
+            { fmt: "tailwind", label: ".tailwind" },
+            { fmt: "tokens", label: ".tokens.json" },
+            { fmt: "markdown", label: ".md" },
+            { fmt: "design-md", label: "DESIGN.md" },
+          ].map(({ fmt, label }) => (
             <a
               key={fmt}
-              href={`/api/brand/${domain}`}
-              onClick={(e) => {
-                e.preventDefault();
-                // Can't export from /brand endpoint — show the format name
-              }}
-              className="flex items-center gap-2 rounded-lg border border-neutral-800 bg-neutral-900/30 px-3 py-2.5 font-mono text-xs text-neutral-400 transition-colors hover:border-neutral-700 hover:text-neutral-300"
+              href={`/api/brand/${domain}/export/${fmt}?download=1`}
+              onClick={() => trackSiteEvent("brand_json_export", `${domain}:${fmt}`)}
+              className="flex min-h-[44px] items-center gap-2 rounded-lg border border-neutral-800 bg-neutral-900/30 px-3 py-2.5 font-mono text-xs text-neutral-300 transition-colors hover:border-neutral-600 hover:text-neutral-100"
             >
-              <Download className="h-3 w-3 text-neutral-600" />
-              .{fmt}
+              <Download className="h-3 w-3 text-neutral-500" />
+              {label}
             </a>
           ))}
         </div>
@@ -1035,12 +1205,22 @@ export default function PublicBrandPage({
         try {
           const res = await fetch(`/api/extract/${jobId}`);
           if (!res.ok) continue;
-          const data = await res.json() as { status: string };
-          if (data.status === "complete") {
+          const data = (await res.json()) as {
+            status?: { status?: string } | string;
+            dbStatus?: string;
+          };
+          const wfStatus =
+            typeof data.status === "string" ? data.status : data.status?.status;
+          if (wfStatus === "complete" || data.dbStatus === "complete") {
             revalidator.revalidate();
             return;
           }
-          if (data.status === "failed" || data.status === "error") {
+          if (
+            wfStatus === "errored" ||
+            wfStatus === "failed" ||
+            wfStatus === "error" ||
+            data.dbStatus === "failed"
+          ) {
             return; // Stop polling on failure
           }
         } catch {
@@ -1596,6 +1776,10 @@ export default function PublicBrandPage({
           </>
         )}
 
+        {/* ─── Instant Token Export ─────────────────────────────────────── */}
+        <hr className="border-[hsl(var(--border))]" />
+        <InstantTokenExport domain={domain} />
+
         {/* ─── DESIGN.md Panel ────────────────────────────────────────── */}
         <hr className="border-[hsl(var(--border))]" />
         <DesignMdPanel domain={domain} designMd={designMd} />
@@ -1603,6 +1787,58 @@ export default function PublicBrandPage({
         {/* ─── Developer Access ───────────────────────────────────────── */}
         <hr className="border-[hsl(var(--border))]" />
         <DeveloperAccess domain={domain} />
+
+        {/* ─── Related Brand Kits (internal link graph) ───────────────── */}
+        <hr className="border-[hsl(var(--border))]" />
+        <section className="mx-auto max-w-4xl px-4 py-14 sm:px-6">
+          <div className="flex items-end justify-between gap-4">
+            <div>
+              <p className="text-[11px] font-medium uppercase tracking-[0.2em] text-[hsl(var(--muted-foreground))]">
+                Explore more
+              </p>
+              <h2 className="mt-2 text-xl font-semibold">Related brand kits</h2>
+            </div>
+            <Link
+              to="/brands"
+              className="inline-flex min-h-[44px] items-center gap-1 text-sm font-medium text-[hsl(var(--foreground))] underline-offset-4 hover:underline"
+            >
+              All 24 brands
+              <ArrowUpRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+          <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-4">
+            {getRelatedBrands(domain, 4).map((related) => (
+              <Link
+                key={related.domain}
+                to={`/brand/${related.domain}`}
+                onClick={() => trackSiteEvent("brand_related_click", `${domain}->${related.domain}`)}
+                className="group flex flex-col justify-between rounded-xl border border-[hsl(var(--border))] p-4 transition-colors hover:border-[hsl(var(--foreground))]/35"
+              >
+                <div className="flex items-center gap-2.5">
+                  <img
+                    src={`https://img.loadlogo.com/${related.domain}`}
+                    alt={`${related.name} logo`}
+                    className="h-6 w-6 rounded object-contain"
+                    loading="lazy"
+                  />
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold group-hover:underline">
+                      {related.name}
+                    </p>
+                    <p className="truncate font-mono text-[11px] text-[hsl(var(--muted-foreground))]">
+                      {related.domain}
+                    </p>
+                  </div>
+                </div>
+                <div className="mt-3 flex h-3 overflow-hidden rounded border border-[hsl(var(--border))]">
+                  {related.colors.map((hex) => (
+                    <div key={hex} className="flex-1" style={{ backgroundColor: hex }} />
+                  ))}
+                </div>
+              </Link>
+            ))}
+          </div>
+        </section>
 
         {/* ─── CTA ────────────────────────────────────────────────────── */}
         <hr className="border-[hsl(var(--border))]" />

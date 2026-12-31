@@ -13,6 +13,9 @@ export function createAuth(env: Env) {
     baseURL: env.BETTER_AUTH_URL,
     basePath: "/api/auth",
     emailAndPassword: { enabled: true },
+    user: {
+      deleteUser: { enabled: true },
+    },
     socialProviders: {
       github: {
         clientId: env.GITHUB_CLIENT_ID,

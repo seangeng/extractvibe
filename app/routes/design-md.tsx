@@ -176,7 +176,7 @@ export default function DesignMdPage() {
                   github.com/VoltAgent/awesome-design-md
                 </div>
                 <div className="mt-1 text-xs text-[hsl(var(--muted-foreground))]">
-                  65k+ stars · curated examples from Vercel, Linear, Stripe, Notion, Figma
+                  100k+ stars · curated examples from Vercel, Linear, Stripe, Notion, Figma
                 </div>
               </div>
               <div className="rounded-lg border border-[hsl(var(--border))] p-5">
@@ -398,7 +398,7 @@ npx @google/design.md export --format tailwind DESIGN.md`}
             Ship on-brand UI from day one.
           </h2>
           <p className="mx-auto mt-5 max-w-xl text-base text-[hsl(var(--muted-foreground))]">
-            Every extraction generates a DESIGN.md. Free tier includes 50 extractions per month.
+            Every extraction generates a DESIGN.md. Free tier includes 500 extractions per month.
           </p>
           <div className="mt-10 flex flex-wrap items-center justify-center gap-3">
             <Button asChild size="lg" className="h-12 px-6 gap-2">

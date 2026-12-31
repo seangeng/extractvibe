@@ -225,14 +225,36 @@ export default function LandingPage() {
     <div className="min-h-screen bg-[hsl(var(--background))]">
       {/* Navigation */}
       <nav className="fixed top-0 z-50 w-full border-b border-[hsl(var(--border))] bg-[hsl(var(--background))]/80 backdrop-blur-md">
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-6 py-4">
-          <Link to="/" className="flex items-center gap-2.5">
-            <img src="/extract-vibe-logo.svg" className="h-7 w-7" alt="ExtractVibe logo" />
-            <span className="text-lg font-bold tracking-tight">ExtractVibe</span>
-          </Link>
-          <div className="flex items-center gap-6">
+        <div className="mx-auto flex max-w-7xl items-center justify-between px-6 py-2.5">
+          <div className="flex items-center gap-8">
+            <Link to="/" className="flex min-h-[44px] items-center gap-2.5">
+              <img src="/extract-vibe-logo.svg" className="h-7 w-7" alt="ExtractVibe logo" />
+              <span className="text-lg font-bold tracking-tight">ExtractVibe</span>
+            </Link>
+            <div className="hidden items-center gap-6 md:flex">
+              <Link
+                to="/brands"
+                className="nav-link text-sm font-medium text-[hsl(var(--muted-foreground))] transition-colors hover:text-[hsl(var(--foreground))]"
+              >
+                Brands
+              </Link>
+              <Link
+                to="/docs"
+                className="nav-link text-sm font-medium text-[hsl(var(--muted-foreground))] transition-colors hover:text-[hsl(var(--foreground))]"
+              >
+                Docs
+              </Link>
+              <Link
+                to="/pricing"
+                className="nav-link text-sm font-medium text-[hsl(var(--muted-foreground))] transition-colors hover:text-[hsl(var(--foreground))]"
+              >
+                Pricing
+              </Link>
+            </div>
+          </div>
+          <div className="flex items-center gap-4 sm:gap-6">
             {session?.user ? (
-              <Button asChild size="sm">
+              <Button asChild size="sm" className="min-h-[44px] sm:min-h-[36px]">
                 <Link to="/dashboard">
                   Dashboard
                   <ArrowUpRight className="ml-1 h-3.5 w-3.5" />
@@ -242,11 +264,11 @@ export default function LandingPage() {
               <>
                 <Link
                   to="/sign-in"
-                  className="nav-link text-sm font-medium text-[hsl(var(--muted-foreground))] transition-colors hover:text-[hsl(var(--foreground))]"
+                  className="nav-link inline-flex min-h-[44px] items-center text-sm font-medium text-[hsl(var(--muted-foreground))] transition-colors hover:text-[hsl(var(--foreground))] sm:min-h-0"
                 >
                   Sign in
                 </Link>
-                <Button asChild size="sm">
+                <Button asChild size="sm" className="min-h-[44px] sm:min-h-[36px]">
                   <Link to="/sign-up">
                     Get started
                     <ArrowUpRight className="ml-1 h-3.5 w-3.5" />
@@ -291,7 +313,7 @@ export default function LandingPage() {
                 type="submit"
                 variant="primary"
                 size="icon"
-                className="absolute right-2.5 top-1/2 h-11 w-11 -translate-y-1/2 rounded-xl"
+                className="absolute right-2.5 top-1/2 h-11 w-11 -translate-y-1/2 cursor-pointer rounded-xl"
                 disabled={isExtracting}
                 aria-label="Extract brand"
               >
@@ -407,6 +429,15 @@ export default function LandingPage() {
                   </span>
                 </Link>
               ))}
+            </div>
+            <div className="mt-4">
+              <Link
+                to="/brands"
+                className="inline-flex min-h-[44px] items-center gap-1 text-xs font-medium text-[hsl(var(--muted-foreground))] underline-offset-4 transition-colors hover:text-[hsl(var(--foreground))] hover:underline"
+              >
+                Browse 24 curated brand kits
+                <ArrowUpRight className="h-3.5 w-3.5" />
+              </Link>
             </div>
           </div>
         </div>
@@ -532,7 +563,7 @@ export default function LandingPage() {
                 href="https://github.com/seangeng/extractvibe"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="hidden items-center gap-2 rounded-lg border border-[hsl(var(--border))] px-4 py-2.5 text-sm font-medium text-[hsl(var(--muted-foreground))] transition-colors hover:border-[hsl(var(--foreground))]/20 hover:text-[hsl(var(--foreground))] sm:inline-flex"
+                className="hidden h-12 items-center gap-2 rounded-full border border-[hsl(var(--border))] px-6 text-sm font-medium text-[hsl(var(--muted-foreground))] transition-colors hover:border-[hsl(var(--foreground))]/20 hover:text-[hsl(var(--foreground))] sm:inline-flex"
               >
                 <Github className="h-4 w-4" />
                 Star on GitHub

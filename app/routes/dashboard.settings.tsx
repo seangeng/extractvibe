@@ -19,6 +19,7 @@ import {
 } from "~/components/ui/card";
 import { useSession } from "~/lib/auth-client";
 import { api } from "~/lib/api";
+import { leaveChat } from "~/lib/support-chat";
 
 export function meta() {
   return [{ title: "Settings — ExtractVibe" }];
@@ -37,6 +38,7 @@ export default function SettingsPage() {
 
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [deleteConfirmText, setDeleteConfirmText] = useState("");
+  const [deleteError, setDeleteError] = useState("");
   const [deleting, setDeleting] = useState(false);
 
   async function handleChangePassword(e: React.FormEvent) {
@@ -77,11 +79,18 @@ export default function SettingsPage() {
   async function handleDeleteAccount() {
     if (deleteConfirmText !== "DELETE") return;
 
+    setDeleteError("");
     setDeleting(true);
     try {
-      await api.delete("/api/auth/delete-account");
+      await api.post("/api/auth/delete-user", {});
+      await leaveChat();
       window.location.href = "/";
-    } catch {
+    } catch (err) {
+      setDeleteError(
+        err instanceof Error
+          ? err.message
+          : "Could not delete your account. Please try again or contact support."
+      );
       setDeleting(false);
     }
   }
@@ -261,6 +270,7 @@ export default function SettingsPage() {
             </div>
             {showDeleteConfirm && (
               <div className="mt-4 space-y-3 border-t border-[hsl(var(--border))] pt-4">
+                {deleteError && <ErrorAlert message={deleteError} />}
                 <p className="text-sm text-[hsl(var(--muted-foreground))]">
                   Type <strong>DELETE</strong> to confirm:
                 </p>

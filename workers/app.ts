@@ -5,6 +5,7 @@ import { createRequestHandler } from "react-router";
 import type { Env } from "../server/env";
 import { createAuth } from "../server/lib/auth";
 import { apiRouter } from "../server/api";
+import { isIndexableSitemapDomain } from "../server/lib/sitemap-filter";
 import {
   getQuickstartMd,
   getAuthenticationMd,
@@ -167,6 +168,8 @@ app.get("/sitemap.xml", async (c) => {
     { loc: "/sign-in", changefreq: "monthly", priority: "0.3" },
     { loc: "/sign-up", changefreq: "monthly", priority: "0.5" },
     { loc: "/docs", changefreq: "weekly", priority: "0.8" },
+    { loc: "/brands", changefreq: "weekly", priority: "0.9" },
+    { loc: "/compare/brandfetch", changefreq: "monthly", priority: "0.9" },
     { loc: "/pricing", changefreq: "monthly", priority: "0.9" },
     { loc: "/about", changefreq: "monthly", priority: "0.6" },
     { loc: "/changelog", changefreq: "weekly", priority: "0.5" },
@@ -207,13 +210,15 @@ app.get("/sitemap.xml", async (c) => {
     { loc: "/design-md", changefreq: "monthly", priority: "0.9" },
   ];
 
-  // Dynamic brand pages — get all unique domains with completed extractions
+  // Dynamic brand pages — get all unique indexable domains with completed extractions
   let brandDomains: string[] = [];
   try {
     const result = await c.env.DB.prepare(
       `SELECT DISTINCT domain FROM extraction WHERE status = 'complete' ORDER BY domain ASC LIMIT 500`
     ).all();
-    brandDomains = (result.results || []).map((r) => (r as { domain: string }).domain);
+    brandDomains = (result.results || [])
+      .map((r) => (r as { domain: string }).domain)
+      .filter(isIndexableSitemapDomain);
   } catch {
     // Non-fatal — serve static sitemap on error
   }

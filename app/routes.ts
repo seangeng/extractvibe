@@ -10,7 +10,9 @@ export default [
   route("sign-in", "routes/sign-in.tsx"),
   route("sign-up", "routes/sign-up.tsx"),
   route("docs", "routes/docs.tsx"),
+  route("brands", "routes/brands.tsx"),
   route("brand/:domain", "routes/brand.$domain.tsx"),
+  route("compare/brandfetch", "routes/compare.brandfetch.tsx"),
 
   // Features
   route("features/colors", "routes/features.colors.tsx"),
