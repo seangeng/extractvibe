@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const load = () => import("~/lib/support-chat");
+const settled = () => new Promise((resolve) => setTimeout(resolve));
 
 function browser(hostname = "extractvibe.com") {
   const scripts: string[] = [];
@@ -68,10 +69,50 @@ describe("support chat", () => {
     const page = browser();
     const chat = await load();
     chat.showChat("/");
+    const fetch = vi.fn(async () => Response.json({ signature: "abc" }));
+    vi.stubGlobal("fetch", fetch);
     chat.setCustomer({ name: "Mia", email: "mia@example.com" });
     expect(page.commands()).toEqual(["init"]);
+    expect(fetch).not.toHaveBeenCalled();
     page.say("open");
-    expect(page.calls().at(-1)).toEqual(["identify", { name: "Mia", email: "mia@example.com" }]);
+    await settled();
+    expect(page.calls().at(-1)).toEqual(["identify", { name: "Mia", email: "mia@example.com", signature: "abc" }]);
+  });
+
+  it("says who is signed in without a signature when the server gives none", async () => {
+    const page = browser();
+    const chat = await load();
+    chat.showChat("/");
+    chat.setCustomer({ name: "Mia", email: "mia@example.com" });
+    for (const answer of [async () => Response.json({ signature: null }), async () => new Response("down", { status: 500 }), () => Promise.reject(new Error("offline"))]) {
+      vi.stubGlobal("fetch", answer);
+      page.say("open");
+      await settled();
+      expect(page.calls().pop()).toEqual(["identify", { name: "Mia", email: "mia@example.com" }]);
+    }
+  });
+
+  it("drops a signature that arrives after they signed out or somebody else signed in", async () => {
+    const page = browser();
+    vi.stubGlobal("localStorage", { removeItem: () => {} });
+    const answers: ((response: Response) => void)[] = [];
+    vi.stubGlobal("fetch", () => new Promise<Response>((resolve) => answers.push(resolve)));
+    const chat = await load();
+    chat.showChat("/");
+    chat.setCustomer({ name: "Mia", email: "mia@example.com" });
+    page.say("open");
+    chat.setCustomer({ name: "Ben", email: "ben@example.com" });
+    answers[1](Response.json({ signature: "ben" }));
+    answers[0](Response.json({ signature: "mia" }));
+    await settled();
+    expect(page.commands()).toEqual(["init", "identify"]);
+    expect(page.calls().at(-1)).toEqual(["identify", { name: "Ben", email: "ben@example.com", signature: "ben" }]);
+
+    page.say("open");
+    await chat.leaveChat();
+    answers[2](Response.json({ signature: "ben" }));
+    await settled();
+    expect(page.commands()).toEqual(["init", "identify"]);
   });
 
   it("forgets the conversation on sign-out, even before the chat is there", async () => {

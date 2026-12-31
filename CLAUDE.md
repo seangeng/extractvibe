@@ -144,6 +144,7 @@ extractvibe/
 | GET | `/api/brand/:domain` | Optional | Cached brand kit lookup by domain |
 | GET | `/api/credits` | Session/API key | Get user credit balance |
 | POST | `/api/credits` | Session | Dashboard only: sends the request ID of the page view, so that a new device gets the 500 free credits |
+| GET | `/api/support-signature` | Session | Proves to the support chat who is signed in. `null` unless the email is verified |
 | POST | `/api/keys` | Session/API key | Create new API key |
 | GET | `/api/keys` | Session/API key | List active (non-revoked) API keys |
 | DELETE | `/api/keys/:id` | Session/API key | Revoke an API key |
@@ -171,6 +172,7 @@ BETTER_AUTH_SECRET=             # Min 32 chars. Auth encryption key
 BETTER_AUTH_URL=                # e.g. https://extractvibe.com (or http://localhost:5173 for dev)
 OPENROUTER_API_KEY=             # sk-or-v1-... for fallback AI provider
 FINGERPRINTIQ_SECRET_KEY=       # Optional. Free credits once per device. Without it every account gets 500
+ROGERIQ_WIDGET_SECRET=          # Optional. Signs who is in the support chat. Without it the chat has no proof
 
 # Vars (set in wrangler.jsonc)
 ADMIN_USER_IDS=                 # Comma-separated Better Auth user IDs

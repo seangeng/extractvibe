@@ -57,7 +57,7 @@ function loadChat(): void {
   // Who is signed in leaves the page only once they open the chat.
   window.RogerIQ("on", "open", () => {
     open = true;
-    if (customer) window.RogerIQ?.("identify", { ...customer });
+    void identify();
   });
   window.RogerIQ("on", "close", () => {
     open = false;
@@ -75,7 +75,26 @@ function loadChat(): void {
 
 export function setCustomer(next: Customer | null): void {
   customer = next;
-  if (open && customer) window.RogerIQ?.("identify", { ...customer });
+  if (open) void identify();
+}
+
+/** Our server's proof of who is signed in. Without one the chat still works. */
+async function fetchSignature(): Promise<string | undefined> {
+  try {
+    const response = await fetch("/api/support-signature", { signal: AbortSignal.timeout(2000) });
+    const { signature } = (await response.json()) as { signature?: string | null };
+    return signature ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+async function identify(): Promise<void> {
+  const email = customer?.email;
+  if (!email) return;
+  const signature = await fetchSignature();
+  // Meanwhile they may have closed the chat or signed out, or somebody else may have signed in.
+  if (open && customer?.email === email) window.RogerIQ?.("identify", { ...customer, signature });
 }
 
 /** For links to MESSAGE_FORM: opens the form in the chat, or follows the link when the chat isn't there. */
@@ -87,6 +106,7 @@ export function openMessageForm(event: MouseEvent): void {
 
 /** On sign-out: ends the conversation and removes it from this browser, for the next person at it. */
 export function leaveChat(): Promise<void> {
+  customer = null;
   if (!ready) {
     // The chat's script isn't there yet, or was blocked. An earlier visit may still have left its keys.
     try {

@@ -21,6 +21,7 @@ export interface Env {
   GOOGLE_CLIENT_ID: string;
   GOOGLE_CLIENT_SECRET: string;
   FINGERPRINTIQ_SECRET_KEY?: string;
+  ROGERIQ_WIDGET_SECRET?: string;
 
   // Optional integrations
   SERPER_API_KEY?: string;
