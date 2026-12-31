@@ -2,11 +2,14 @@ import { Link } from "react-router";
 import { ArrowUpRight, Check } from "lucide-react";
 import { Button } from "~/components/ui/button";
 import { MarketingLayout } from "~/components/marketing-layout";
+import { useSession } from "~/lib/auth-client";
+import { MESSAGE_FORM, openMessageForm } from "~/lib/support-chat";
+import { trackSiteEvent } from "~/lib/analytics";
 import { cn } from "~/lib/utils";
 
 export function meta() {
   return [
-    { title: "Pricing — Free Brand Extraction to Start | ExtractVibe" },
+    { title: "Pricing: Free Brand Extraction to Start | ExtractVibe" },
     {
       name: "description",
       content:
@@ -14,12 +17,12 @@ export function meta() {
     },
     {
       property: "og:title",
-      content: "Pricing — Free Brand Extraction | ExtractVibe",
+      content: "Pricing: Free Brand Extraction | ExtractVibe",
     },
     {
       property: "og:description",
       content:
-        "Start extracting brand kits for free. 50/mo free, 500/mo Starter, unlimited Pro. No credit card required.",
+        "Start extracting brand kits for free. 500/mo free, 5,000/mo Starter, unlimited Pro. No credit card required.",
     },
   ];
 }
@@ -35,8 +38,9 @@ interface Plan {
   period: string;
   description: string;
   cta: string;
-  ctaHref: string;
+  ctaKind: "signup" | "early-access";
   highlighted: boolean;
+  badge?: string;
   features: PlanFeature[];
 }
 
@@ -45,16 +49,17 @@ const plans: Plan[] = [
     name: "Free",
     price: "$0",
     period: "/month",
-    description: "For individuals exploring brand extraction.",
+    description: "500 extractions every month on a verified device, or MIT self-host.",
     cta: "Get started free",
-    ctaHref: "/sign-up",
+    ctaKind: "signup",
     highlighted: false,
+    badge: "Available now",
     features: [
       { text: "500 extractions per month", included: true },
       { text: "Full brand kit output", included: true },
-      { text: "JSON export", included: true },
-      { text: "API access (1 key)", included: true },
-      { text: "Community support", included: true },
+      { text: "JSON, CSS, Tailwind, W3C tokens & DESIGN.md", included: true },
+      { text: "API access & agent bootstrap", included: true },
+      { text: "Community & GitHub support", included: true },
       { text: "Batch extraction", included: false },
       { text: "Scheduled monitoring", included: false },
       { text: "Priority support", included: false },
@@ -64,15 +69,16 @@ const plans: Plan[] = [
     name: "Starter",
     price: "$19",
     period: "/month",
-    description: "For freelancers and small teams with regular needs.",
-    cta: "Start free trial",
-    ctaHref: "/sign-up",
+    description: "For freelancers and small teams needing higher monthly capacity.",
+    cta: "Request early access",
+    ctaKind: "early-access",
     highlighted: true,
+    badge: "Launching soon",
     features: [
       { text: "5,000 extractions per month", included: true },
       { text: "Full brand kit output", included: true },
-      { text: "JSON + CSS + Tailwind export", included: true },
-      { text: "API access (5 keys)", included: true },
+      { text: "All 6 export formats included", included: true },
+      { text: "API access (higher rate limits)", included: true },
       { text: "Email support", included: true },
       { text: "Batch extraction", included: true },
       { text: "Scheduled monitoring", included: false },
@@ -83,14 +89,15 @@ const plans: Plan[] = [
     name: "Pro",
     price: "$49",
     period: "/month",
-    description: "For agencies and teams that need unlimited access.",
-    cta: "Start free trial",
-    ctaHref: "/sign-up",
+    description: "For agencies and teams running high-volume brand monitoring.",
+    cta: "Request early access",
+    ctaKind: "early-access",
     highlighted: false,
+    badge: "Launching soon",
     features: [
       { text: "Unlimited extractions", included: true },
       { text: "Full brand kit output", included: true },
-      { text: "All export formats", included: true },
+      { text: "All 6 export formats included", included: true },
       { text: "API access (unlimited keys)", included: true },
       { text: "Priority support", included: true },
       { text: "Batch extraction", included: true },
@@ -101,6 +108,8 @@ const plans: Plan[] = [
 ];
 
 export default function PricingPage() {
+  const { data: session } = useSession();
+
   return (
     <MarketingLayout>
       {/* Hero */}
@@ -116,9 +125,20 @@ export default function PricingPage() {
               scale as you grow.
             </span>
           </h1>
-          <p className="mx-auto mt-6 max-w-md leading-relaxed text-[hsl(var(--muted-foreground))]">
+          <p className="mx-auto mt-6 max-w-lg leading-relaxed text-[hsl(var(--muted-foreground))]">
             500 extractions per month on the free plan. No credit card required.
-            Upgrade when you need more capacity or advanced features.
+            Self-service paid billing launches soon; contact us for higher volume today or
+            self-host the MIT repo.
+          </p>
+          <p className="mt-4 text-sm text-[hsl(var(--muted-foreground))]">
+            Comparing APIs?{" "}
+            <Link
+              to="/compare/brandfetch"
+              onClick={() => trackSiteEvent("pricing_compare_brandfetch")}
+              className="font-medium text-[hsl(var(--foreground))] underline underline-offset-4 hover:opacity-80"
+            >
+              See ExtractVibe vs Brandfetch (500/mo free vs 100 lifetime)
+            </Link>
           </p>
         </div>
       </section>
@@ -137,9 +157,9 @@ export default function PricingPage() {
                     : "border-[hsl(var(--border))]"
                 )}
               >
-                {plan.highlighted && (
+                {plan.badge && (
                   <p className="mb-4 text-xs font-medium uppercase tracking-widest text-[hsl(var(--muted-foreground))]">
-                    Most Popular
+                    {plan.badge}
                   </p>
                 )}
                 <h3 className="text-xl font-semibold">{plan.name}</h3>
@@ -155,16 +175,38 @@ export default function PricingPage() {
                   {plan.description}
                 </p>
 
-                <Button
-                  asChild
-                  variant={plan.highlighted ? "default" : "outline"}
-                  className="mt-8 h-12 w-full"
-                >
-                  <Link to={plan.ctaHref}>
-                    {plan.cta}
-                    <ArrowUpRight className="ml-1 h-3.5 w-3.5" />
-                  </Link>
-                </Button>
+                {plan.ctaKind === "signup" ? (
+                  <Button
+                    asChild
+                    variant="default"
+                    className="mt-8 h-12 w-full cursor-pointer"
+                  >
+                    <Link
+                      to={session?.user ? "/dashboard" : "/sign-up"}
+                      onClick={() => trackSiteEvent("pricing_cta_free")}
+                    >
+                      {session?.user ? "Open dashboard" : plan.cta}
+                      <ArrowUpRight className="ml-1 h-3.5 w-3.5" />
+                    </Link>
+                  </Button>
+                ) : (
+                  <Button
+                    asChild
+                    variant={plan.highlighted ? "default" : "outline"}
+                    className="mt-8 h-12 w-full cursor-pointer"
+                  >
+                    <a
+                      href={MESSAGE_FORM}
+                      onClick={(event) => {
+                        trackSiteEvent("pricing_cta_early_access", plan.name.toLowerCase());
+                        openMessageForm(event);
+                      }}
+                    >
+                      {plan.cta}
+                      <ArrowUpRight className="ml-1 h-3.5 w-3.5" />
+                    </a>
+                  </Button>
+                )}
 
                 <ul className="mt-8 flex-1 space-y-3">
                   {plan.features.map((feature) => (

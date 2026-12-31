@@ -21,6 +21,9 @@ const footerColumns: Array<{
       { label: "Dark Mode Detection", href: "/features/colors" },
       { label: "CSS Variable Mapping", href: "/features/colors" },
       { label: "Type Scale Analysis", href: "/features/typography" },
+      { label: "Brand Directory", href: "/brands" },
+      { label: "DESIGN.md", href: "/design-md" },
+      { label: "vs Brandfetch", href: "/compare/brandfetch" },
       { label: "Pricing", href: "/pricing" },
     ],
   },
@@ -147,9 +150,9 @@ function MarketingNav() {
 
   return (
     <nav className="fixed top-0 z-50 w-full border-b border-[hsl(var(--border))] bg-[hsl(var(--background))]/80 backdrop-blur-md">
-      <div className="mx-auto flex max-w-7xl items-center justify-between px-6 py-4">
+      <div className="mx-auto flex max-w-7xl items-center justify-between px-6 py-2.5">
         <div className="flex items-center gap-8">
-          <Link to="/" className="flex items-center gap-2.5">
+          <Link to="/" className="flex min-h-[44px] items-center gap-2.5">
             <img
               src="/extract-vibe-logo.svg"
               className="h-7 w-7"
@@ -158,6 +161,12 @@ function MarketingNav() {
             <span className="text-lg font-bold tracking-tight">ExtractVibe</span>
           </Link>
           <div className="hidden items-center gap-6 md:flex">
+            <Link
+              to="/brands"
+              className="nav-link text-sm font-medium text-[hsl(var(--muted-foreground))] transition-colors hover:text-[hsl(var(--foreground))]"
+            >
+              Brands
+            </Link>
             <Link
               to="/docs"
               className="nav-link text-sm font-medium text-[hsl(var(--muted-foreground))] transition-colors hover:text-[hsl(var(--foreground))]"
@@ -181,9 +190,9 @@ function MarketingNav() {
             </a>
           </div>
         </div>
-        <div className="flex items-center gap-6">
+        <div className="flex items-center gap-4 sm:gap-6">
           {session?.user ? (
-            <Button asChild size="sm">
+            <Button asChild size="sm" className="min-h-[44px] sm:min-h-[36px]">
               <Link to="/dashboard">
                 Dashboard
                 <ArrowUpRight className="ml-1 h-3.5 w-3.5" />
@@ -193,11 +202,11 @@ function MarketingNav() {
             <>
               <Link
                 to="/sign-in"
-                className="nav-link text-sm font-medium text-[hsl(var(--muted-foreground))] transition-colors hover:text-[hsl(var(--foreground))]"
+                className="nav-link inline-flex min-h-[44px] items-center text-sm font-medium text-[hsl(var(--muted-foreground))] transition-colors hover:text-[hsl(var(--foreground))] sm:min-h-0"
               >
                 Sign in
               </Link>
-              <Button asChild size="sm">
+              <Button asChild size="sm" className="min-h-[44px] sm:min-h-[36px]">
                 <Link to="/sign-up">
                   Get started
                   <ArrowUpRight className="ml-1 h-3.5 w-3.5" />

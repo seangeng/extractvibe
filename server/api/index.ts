@@ -98,6 +98,7 @@ apiRouter.get("/openapi.json", async (c) => {
       "/api/extract/{jobId}/result": { get: { summary: "Get extraction result", responses: { "200": { description: "Full brand kit" } } } },
       "/api/extract/{jobId}/export/{format}": { get: { summary: "Export brand kit", parameters: [{ name: "format", in: "path", required: true, schema: { type: "string", enum: ["json", "css", "tailwind", "markdown", "tokens", "design-md"] } }], responses: { "200": { description: "Exported file" } } } },
       "/api/brand/{domain}": { get: { summary: "Get cached brand kit by domain", responses: { "200": { description: "Brand kit" }, "404": { description: "Not found" } } } },
+      "/api/brand/{domain}/export/{format}": { get: { summary: "Public export of cached brand kit", parameters: [{ name: "domain", in: "path", required: true, schema: { type: "string" } }, { name: "format", in: "path", required: true, schema: { type: "string", enum: ["json", "css", "tailwind", "markdown", "tokens", "design-md"] } }], responses: { "200": { description: "Exported tokens or stylesheet" }, "400": { description: "Invalid format" }, "404": { description: "Not found" } } } },
       "/api/brand/{domain}/design.md": { get: { summary: "Public DESIGN.md for the domain", description: "Returns a DESIGN.md file (text/markdown) conforming to the Google DESIGN.md spec. Drop into any project root for AI agents to consume. Edge-cached 1h.", responses: { "200": { description: "DESIGN.md content", content: { "text/markdown": {} } }, "404": { description: "Not extracted yet" } } } },
       "/api/brand/{domain}/design.md/lint": { get: { summary: "Lint report for a domain's DESIGN.md", responses: { "200": { description: "JSON lint findings (errors + warnings)" } } } },
       "/api/assets/{key}": { get: { summary: "Read a public extracted brand asset", responses: { "200": { description: "Asset bytes" }, "404": { description: "Asset not found" } } } },
@@ -105,7 +106,7 @@ apiRouter.get("/openapi.json", async (c) => {
       "/api/credits": { get: { summary: "Get credit balance", security: [{ cookieAuth: [] }, { apiKeyAuth: [] }], responses: { "200": { description: "Credits" } } } },
       "/api/keys": { get: { summary: "List API keys", security: [{ cookieAuth: [] }], responses: { "200": { description: "Key list" } } }, post: { summary: "Create API key", security: [{ cookieAuth: [] }], responses: { "201": { description: "Key created" } } } },
       "/api/keys/{id}": { delete: { summary: "Revoke API key", security: [{ cookieAuth: [] }], responses: { "200": { description: "Key revoked" } } } },
-      "/api/agent/bootstrap": { post: { summary: "Self-provision an API key for AI agents", description: "No auth required. Rate limited to 3 per IP per 24h. Creates a pseudo-user with 5 credits and returns an API key with a 30-day claim URL.", requestBody: { content: { "application/json": { schema: { type: "object", properties: { agent_name: { type: "string", minLength: 1, maxLength: 64, pattern: "^[a-zA-Z0-9-]+$" }, contact_email: { type: "string", format: "email" } }, required: ["agent_name"] } } } }, responses: { "201": { description: "Agent bootstrapped successfully" }, "400": { description: "Invalid request" }, "429": { description: "Rate limited" } } } },
+      "/api/agent/bootstrap": { post: { summary: "Self-provision an API key for AI agents", description: "No auth required. Rate limited to 3 per IP per 24h. Creates a pseudo-user with 25 credits and returns an API key with a 30-day claim URL.", requestBody: { content: { "application/json": { schema: { type: "object", properties: { agent_name: { type: "string", minLength: 1, maxLength: 64, pattern: "^[a-zA-Z0-9-]+$" }, contact_email: { type: "string", format: "email" } }, required: ["agent_name"] } } } }, responses: { "201": { description: "Agent bootstrapped successfully" }, "400": { description: "Invalid request" }, "429": { description: "Rate limited" } } } },
     },
     components: {
       securitySchemes: {
@@ -134,6 +135,7 @@ apiRouter.get("/", (c) => {
       result: "GET /api/extract/:jobId/result",
       export: "GET /api/extract/:jobId/export/:format",
       brand: "GET /api/brand/:domain",
+      brandExport: "GET /api/brand/:domain/export/:format",
       brandDesignMd: "GET /api/brand/:domain/design.md",
       brandDesignMdLint: "GET /api/brand/:domain/design.md/lint",
       asset: "GET /api/assets/brands/:domain/:key",
@@ -447,6 +449,81 @@ apiRouter.get("/brand/:domain", async (c) => {
   }
 
   return c.json(cached);
+});
+
+// ---------------------------------------------------------------------------
+// Brand Export — public export by cached domain (css, tailwind, tokens, markdown, json, design-md)
+// ---------------------------------------------------------------------------
+apiRouter.get("/brand/:domain/export/:format", async (c) => {
+  await withRateLimit(c, "read");
+  const domain = c.req.param("domain").toLowerCase().replace(/^www\./, "");
+  const format = c.req.param("format").toLowerCase();
+
+  const validFormats = new Set(["json", "css", "tailwind", "markdown", "tokens", "design-md"]);
+  if (!validFormats.has(format)) {
+    return c.json({ error: "Invalid format. Use: json, css, tailwind, markdown, tokens, design-md" }, 400);
+  }
+
+  const cached = await c.env.CACHE.get(`brand:${domain}`, "json");
+  if (!cached) {
+    return c.json({ error: "Brand not found. Extract it first." }, 404);
+  }
+
+  const kit = cached as ExtractVibeBrandKit;
+  const safeDomain = (kit.meta?.domain || domain).replace(/[^a-z0-9.-]/gi, "");
+  const download = c.req.query("download") === "1";
+
+  if (format === "json") {
+    const headers: Record<string, string> = {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "public, max-age=3600, s-maxage=3600",
+    };
+    if (download) {
+      headers["Content-Disposition"] = `attachment; filename="${safeDomain}-brand-kit.json"`;
+    }
+    return new Response(JSON.stringify(kit, null, 2), { headers });
+  }
+
+  if (format === "design-md") {
+    let content = await c.env.CACHE.get(`design-md:${domain}`, "text");
+    if (!content) {
+      const { generateDesignMd } = await import("../lib/extractor/generate-design-md");
+      const dm = await generateDesignMd(kit, {
+        llmConfig: { openRouterApiKey: c.env.OPENROUTER_API_KEY },
+      });
+      content = dm.content;
+      await c.env.CACHE.put(`design-md:${domain}`, content, { expirationTtl: 60 * 60 * 72 });
+    }
+    const headers: Record<string, string> = {
+      "Content-Type": "text/markdown; charset=utf-8",
+      "Cache-Control": "public, max-age=3600, s-maxage=3600",
+    };
+    if (download) {
+      headers["Content-Disposition"] = `attachment; filename="DESIGN.md"`;
+    }
+    return new Response(content, { headers });
+  }
+
+  const { exportCssVariables, exportTailwindConfig, exportMarkdownReport, exportDesignTokens } =
+    await import("../lib/export-formats");
+
+  const exporters: Record<string, { fn: (k: ExtractVibeBrandKit) => string; contentType: string; ext: string }> = {
+    css: { fn: exportCssVariables, contentType: "text/css; charset=utf-8", ext: "variables.css" },
+    tailwind: { fn: exportTailwindConfig, contentType: "text/css; charset=utf-8", ext: "tailwind-theme.css" },
+    markdown: { fn: exportMarkdownReport, contentType: "text/markdown; charset=utf-8", ext: "brand-report.md" },
+    tokens: { fn: exportDesignTokens, contentType: "application/json; charset=utf-8", ext: "design-tokens.json" },
+  };
+
+  const exporter = exporters[format];
+  const headers: Record<string, string> = {
+    "Content-Type": exporter.contentType,
+    "Cache-Control": "public, max-age=3600, s-maxage=3600",
+  };
+  if (download) {
+    headers["Content-Disposition"] = `attachment; filename="${safeDomain}-${exporter.ext}"`;
+  }
+
+  return new Response(exporter.fn(kit), { headers });
 });
 
 // ---------------------------------------------------------------------------
