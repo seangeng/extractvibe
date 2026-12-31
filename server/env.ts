@@ -23,6 +23,13 @@ export interface Env {
   FINGERPRINTIQ_SECRET_KEY?: string;
   ROGERIQ_WIDGET_SECRET?: string;
 
+  // Optional: Stripe self-serve billing
+  STRIPE_SECRET_KEY?: string;
+  STRIPE_WEBHOOK_SECRET?: string;
+  STRIPE_PRICE_STARTER?: string;
+  STRIPE_PRICE_PRO?: string;
+  STRIPE_PORTAL_CONFIGURATION_ID?: string;
+
   // Optional integrations
   SERPER_API_KEY?: string;
   // Vars (set in wrangler.jsonc)

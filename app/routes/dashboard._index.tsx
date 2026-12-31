@@ -65,8 +65,12 @@ export default function DashboardIndex() {
   const stats = [
     {
       label: "Credits Remaining",
-      value: credits ? String(credits.credits) : "—",
-      description: "available credits",
+      value: credits
+        ? credits.plan === "pro"
+          ? "Unlimited"
+          : String(credits.credits)
+        : "0",
+      description: credits?.plan === "pro" ? "Pro plan" : "available credits",
       icon: Zap,
       color: "text-[hsl(var(--muted-foreground))]",
       bgColor: "bg-[hsl(var(--muted))]",
