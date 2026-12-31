@@ -41,6 +41,8 @@ export default [
   route("pricing", "routes/pricing.tsx"),
   route("about", "routes/about.tsx"),
   route("changelog", "routes/changelog.tsx"),
+  route("privacy", "routes/privacy.tsx"),
+  route("terms", "routes/terms.tsx"),
   route("cli", "routes/cli.tsx"),
   route("open-source", "routes/open-source.tsx"),
 
