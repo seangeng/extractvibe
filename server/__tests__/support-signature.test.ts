@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { Miniflare } from "miniflare";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -22,6 +23,30 @@ function call(path: string, headers: Record<string, string> = {}, body?: unknown
   );
 }
 
+const signatureOf = async (cookie: string) =>
+  (await (await call("/api/support-signature", { Cookie: cookie })).json<{ signature: string | null }>()).signature;
+
+const emailOf = async (cookie: string) =>
+  (await (await call("/api/auth/get-session", { Cookie: cookie })).json<{ user: { email: string } } | null>())?.user.email;
+
+const PASSWORD = "correct horse battery";
+const withPassword = (action: "sign-up" | "sign-in", email: string) =>
+  call(`/api/auth/${action}/email`, { Origin: BASE }, { name: "Mia", email, password: PASSWORD });
+
+const cookiesOf = (response: Response) => response.headers.getSetCookie().map((value) => value.split(";")[0]).join("; ");
+
+/** The whole way through Google, which says that this address is verified. Returns the cookies of the new session. */
+async function withGoogle(email: string) {
+  const start = await call("/api/auth/sign-in/social", { Origin: BASE }, { provider: "google", callbackURL: "/dashboard" });
+  const { url } = await start.json<{ url: string }>();
+  const claims = Buffer.from(JSON.stringify({ sub: `google-${email}`, name: "Mia", email, email_verified: true })).toString("base64url");
+  vi.stubGlobal("fetch", async () => Response.json({ access_token: "token", id_token: `e30.${claims}.x` }));
+  const back = await call(`/api/auth/callback/google?code=code&state=${new URL(url).searchParams.get("state")}`, { Cookie: cookiesOf(start) });
+  vi.unstubAllGlobals();
+  expect(back.headers.get("location")).toBe("/dashboard");
+  return cookiesOf(back);
+}
+
 const verify = (verified: number) =>
   env.DB.prepare(`UPDATE "user" SET "emailVerified" = ? WHERE email = 'mia@example.com'`).bind(verified).run();
 
@@ -33,12 +58,15 @@ beforeAll(async () => {
     BETTER_AUTH_SECRET: "a-secret-of-at-least-32-characters",
     BETTER_AUTH_URL: BASE,
     ADMIN_USER_IDS: "",
+    GOOGLE_CLIENT_ID: "google-id",
+    GOOGLE_CLIENT_SECRET: "google-secret",
+    GITHUB_CLIENT_ID: "github-id",
+    GITHUB_CLIENT_SECRET: "github-secret",
   } as unknown as Env;
   const sql = readFileSync(new URL("../db/migrations/0001_initial.sql", import.meta.url), "utf8").replace(/--.*$/gm, "");
   for (const statement of sql.split(";").filter((part) => part.trim())) await env.DB.prepare(statement).run();
 
-  const signUp = await call("/api/auth/sign-up/email", { Origin: BASE }, { name: "Mia", email: "Mia@example.com", password: "correct horse battery" });
-  cookie = signUp.headers.get("set-cookie")!.split(";")[0];
+  cookie = cookiesOf(await withPassword("sign-up", "Mia@example.com"));
 }, 60_000);
 
 afterAll(() => mf.dispose());
@@ -78,5 +106,30 @@ describe("GET /api/support-signature", () => {
   it("signs nothing without the secret", async () => {
     env.ROGERIQ_WIDGET_SECRET = undefined;
     expect(await (await call("/api/support-signature", { Cookie: cookie })).json()).toEqual({ signature: null });
+  });
+});
+
+describe("the first sign-in that proves the address", () => {
+  it("ends the password and the sessions from before it", async () => {
+    const email = "victim@example.com";
+    const before = cookiesOf(await withPassword("sign-up", email));
+    expect(await emailOf(before)).toBe(email);
+
+    const owner = await withGoogle(email);
+    expect(await emailOf(owner)).toBe(email);
+    expect(await signatureOf(owner)).toBe(createHmac("sha256", env.ROGERIQ_WIDGET_SECRET!).update(email).digest("hex"));
+    expect(await emailOf(before)).toBeUndefined();
+    expect(await signatureOf(before)).toBeNull();
+    expect((await withPassword("sign-in", email)).status).toBe(401);
+  });
+
+  it("leaves a verified account its password and sessions", async () => {
+    await withGoogle("mia@example.com");
+    expect(await emailOf(cookie)).toBe("mia@example.com");
+    expect((await withPassword("sign-in", "mia@example.com")).status).toBe(200);
+  });
+
+  it("works for somebody new", async () => {
+    expect(await emailOf(await withGoogle("new@example.com"))).toBe("new@example.com");
   });
 });
