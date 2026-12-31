@@ -1,0 +1,62 @@
+---
+title: MCP server & CLI
+description: Connect the extractvibe-mcp stdio server to Claude Desktop, Cursor, or Claude Code to inspect and export brand kits.
+icon: terminal
+---
+
+ExtractVibe ships an official stdio Model Context Protocol server (`extractvibe-mcp`) and a CLI (`extractvibe`). Both run on Node.js 18+ against `https://extractvibe.com` (or any self-hosted instance via `EXTRACTVIBE_BASE_URL`).
+
+## Configure the MCP server
+
+Add `extractvibe` to your Claude Desktop, Cursor, or Claude Code MCP config:
+
+```json
+{
+  "mcpServers": {
+    "extractvibe": {
+      "command": "npx",
+      "args": ["-y", "extractvibe-mcp"],
+      "env": {
+        "EXTRACTVIBE_API_KEY": "ev_your_api_key_here"
+      }
+    }
+  }
+}
+```
+
+Environment variables:
+
+- `EXTRACTVIBE_API_KEY`: required for `extract_brand` (starts jobs and deducts 1 credit).
+- `EXTRACTVIBE_BASE_URL`: optional base URL override; defaults to `https://extractvibe.com`.
+
+## Available MCP tools
+
+All 7 tools registered in `extractvibe-mcp`:
+
+| Tool | Inputs | What it does |
+|---|---|---|
+| `extract_brand` | `url` | Starts a brand extraction (`POST /api/extract`), polls every 3 seconds (up to 6 minutes), and returns a formatted full brand kit. Costs 1 credit. |
+| `get_brand_colors` | `domain` | Reads cached light mode, dark mode, semantic, and raw palette colors from `GET /api/brand/{domain}`. |
+| `get_brand_typography` | `domain` | Reads cached font families, weights, sources, type scale (`h1` to `caption`), and typography conventions. |
+| `get_brand_voice` | `domain` | Reads the 5-axis tone spectrum, copywriting style metrics, content patterns, and sample copy. |
+| `get_brand_rules` | `domain` | Reads inferred or official DOs and DON'Ts plus vibe context. |
+| `get_brand_vibe` | `domain` | Reads holistic brand vibe summary, tags, visual energy (1 to 10), design era, comparable brands, and archetypes. |
+| `export_brand` | `domain`, `format` (`css`, `tailwind`, `markdown`, `tokens`) | Formats a cached brand kit as CSS custom properties, Tailwind CSS v4 `@theme`, Markdown report, or W3C Design Tokens JSON. |
+
+<Callout type="note" title="Cached lookups vs new extractions">
+The six `get_brand_*` and `export_brand` tools read from `/api/brand/{domain}` and do not consume credits. If a domain has not been extracted yet, run `extract_brand` first.
+</Callout>
+
+## CLI usage
+
+Install or run the ExtractVibe CLI with `npx`:
+
+```bash
+npx extractvibe https://stripe.com
+```
+
+You can also fetch `DESIGN.md` directly without installing anything:
+
+```bash
+curl -fsSL "https://extractvibe.com/api/brand/stripe.com/design.md" -o DESIGN.md
+```

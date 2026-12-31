@@ -1,0 +1,54 @@
+---
+title: Exports
+description: Download an extracted brand kit as JSON, CSS custom properties, Tailwind v4 @theme, Markdown report, W3C Design Tokens, or DESIGN.md.
+openapi: "GET /api/extract/{jobId}/export/{format}"
+icon: download
+---
+
+<Endpoint
+  title="Export brand kit"
+  method="GET"
+  path="/api/extract/{jobId}/export/{format}"
+  auth="Required (x-api-key or session, owner-scoped)"
+  rateLimit="Read tier limit"
+>
+Downloads a completed extraction in one of six formats. The authenticated user must own the extraction job.
+</Endpoint>
+
+## Supported formats
+
+| `format` | Content-Type | Filename | Contents |
+|---|---|---|---|
+| `json` | `application/json` | `{domain}-brand-kit.json` | Complete v1 BrandKit JSON |
+| `css` | `text/css` | `{domain}-variables.css` | CSS custom properties (`:root` + dark mode media query) |
+| `tailwind` | `text/css` | `{domain}-tailwind-theme.css` | Tailwind CSS v4 `@theme` block |
+| `markdown` | `text/markdown` | `{domain}-brand-report.md` | Full human-readable brand report |
+| `tokens` | `application/json` | `{domain}-design-tokens.json` | W3C Design Tokens Community Group JSON (`$value`, `$type`) |
+| `design-md` | `text/markdown; charset=utf-8` | `DESIGN.md` | Agent-ready `DESIGN.md` spec file |
+
+## Examples
+
+```bash
+# Download Tailwind v4 theme
+curl "https://extractvibe.com/api/extract/$JOB_ID/export/tailwind" \
+  -H "x-api-key: $EXTRACTVIBE_API_KEY" \
+  -o theme.css
+
+# Download W3C design tokens
+curl "https://extractvibe.com/api/extract/$JOB_ID/export/tokens" \
+  -H "x-api-key: $EXTRACTVIBE_API_KEY" \
+  -o design-tokens.json
+
+# Download DESIGN.md
+curl "https://extractvibe.com/api/extract/$JOB_ID/export/design-md" \
+  -H "x-api-key: $EXTRACTVIBE_API_KEY" \
+  -o DESIGN.md
+```
+
+When `format=design-md` falls back to on-demand generation (for extractions older than the `DESIGN.md` workflow stage), the response includes an `X-DesignMd-Lint` header (`ok` or `errors=<n>,warnings=<n>`).
+
+## Error responses
+
+- `400`: `Invalid format. Use: json, css, tailwind, markdown, tokens, design-md`
+- `401`: Missing or invalid credentials
+- `404`: Job does not exist, does not belong to the authenticated user, or result is not cached

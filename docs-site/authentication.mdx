@@ -1,0 +1,66 @@
+---
+title: Authentication
+description: Authenticate with ExtractVibe using x-api-key headers, Better Auth session cookies, or self-provisioned AI agent keys.
+icon: key
+---
+
+ExtractVibe supports three access modes: anonymous requests for trying public endpoints, API keys for programmatic access, and Better Auth session cookies for browser apps.
+
+## API keys
+
+Create a key in the [dashboard](https://extractvibe.com/dashboard) or through `POST /api/keys`. Every key starts with `ev_` and is stored as a SHA-256 hash on the server, so copy it when it is created.
+
+Send the key in the `x-api-key` request header:
+
+```bash
+curl "https://extractvibe.com/api/credits" \
+  -H "x-api-key: ev_your_api_key_here"
+```
+
+<Callout type="warning" title="Header name">
+The ExtractVibe API middleware reads `x-api-key`. Do not rely on `Authorization: Bearer` against the REST API directly.
+</Callout>
+
+## Session cookies
+
+Browser requests signed in through `/api/auth/*` (Better Auth) authenticate automatically via the `__Secure-better-auth.session_token` cookie. Session resolution runs before API key lookup when both are present.
+
+## Self-provisioning for AI agents
+
+AI agents can provision a working API key without waiting for a human to sign up:
+
+```bash
+curl -X POST "https://extractvibe.com/api/agent/bootstrap" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "agent_name": "brand-sync-bot",
+    "contact_email": "ops@example.com"
+  }'
+```
+
+The endpoint returns `201 Created`:
+
+```json
+{
+  "api_key": "ev_9f8e7d6c5b4a...",
+  "credits": 25,
+  "claim_url": "https://extractvibe.com/claim/0123456789abcdef0123456789abcdef",
+  "claim_instructions": "Give this URL to a human to link this API key to their account. The key works immediately but expires in 30 days unless claimed.",
+  "docs_url": "https://extractvibe.com/docs",
+  "expires_at": "2027-01-30T19:00:00.000Z"
+}
+```
+
+Rules for agent bootstrap:
+
+- `agent_name` must match `^[a-zA-Z0-9-]+$` (1 to 64 characters). `contact_email` is optional.
+- Rate limited to 3 bootstraps per IP per 24 hours.
+- Provisions 25 free credits immediately.
+- A signed-in human can claim the account within 30 days via `POST /api/claim/{token}`, which transfers all API keys, remaining credits, and extraction history to their user record.
+
+## Which endpoints require auth
+
+| Access level | Endpoints |
+|---|---|
+| Public / optional auth | `GET /api`, `GET /api/health`, `GET /api/openapi.json`, `POST /api/extract`, `GET /api/extract/{jobId}`, `GET /api/extract/{jobId}/result`, `GET /api/ws/{jobId}`, `GET /api/brand/{domain}`, `GET /api/brand/{domain}/design.md`, `GET /api/brand/{domain}/design.md/lint`, `GET /api/assets/{key}`, `POST /api/agent/bootstrap` |
+| Auth required (`x-api-key` or session) | `GET /api/extract/history`, `GET /api/extract/{jobId}/export/{format}`, `GET /api/credits`, `GET /api/keys`, `POST /api/keys`, `DELETE /api/keys/{id}`, `POST /api/claim/{token}` |
