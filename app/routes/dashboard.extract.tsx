@@ -90,6 +90,7 @@ export default function ExtractPage() {
   const [jobId, setJobId] = useState<string | null>(null);
   const [domain, setDomain] = useState<string | null>(null);
   const [error, setError] = useState("");
+  const [quotaExceeded, setQuotaExceeded] = useState(false);
   const [complete, setComplete] = useState(false);
   const [percent, setPercent] = useState(0);
   const [elapsed, setElapsed] = useState(0);
@@ -250,6 +251,7 @@ export default function ExtractPage() {
     if (!url.trim()) return;
 
     setError("");
+    setQuotaExceeded(false);
     setExtracting(true);
     setComplete(false);
     setPercent(0);
@@ -270,6 +272,8 @@ export default function ExtractPage() {
       setDomain(result.domain);
       connectWebSocket(result.jobId);
     } catch (err) {
+      const status = (err as { status?: number })?.status;
+      setQuotaExceeded(status === 402);
       setError(
         err instanceof Error ? err.message : "Failed to start extraction."
       );
@@ -323,9 +327,16 @@ export default function ExtractPage() {
             </div>
 
             {error && (
-              <div className="flex items-start gap-2 rounded-md bg-[hsl(var(--destructive))]/10 px-4 py-3 text-sm text-[hsl(var(--destructive))]">
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-                {error}
+              <div className="flex flex-col gap-3 rounded-md bg-[hsl(var(--destructive))]/10 px-4 py-3 text-sm text-[hsl(var(--destructive))] sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex items-start gap-2">
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                  <span>{error}</span>
+                </div>
+                {quotaExceeded && (
+                  <Button asChild size="sm" variant="default" className="shrink-0">
+                    <Link to="/pricing">Upgrade plan</Link>
+                  </Button>
+                )}
               </div>
             )}
 

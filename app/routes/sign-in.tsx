@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import { Loader2, Github } from "lucide-react";
+import { getSafeNextPath } from "~/lib/billing";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { ErrorAlert } from "~/components/error-alert";
@@ -26,6 +27,8 @@ export function meta() {
 
 export default function SignInPage() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const nextPath = getSafeNextPath(searchParams.get("next"), "/dashboard");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -48,7 +51,7 @@ export default function SignInPage() {
         return;
       }
 
-      navigate("/dashboard");
+      navigate(nextPath);
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Something went wrong. Please try again."
@@ -81,7 +84,7 @@ export default function SignInPage() {
                 className="w-full"
                 type="button"
                 onClick={() =>
-                  signIn.social({ provider: "github", callbackURL: "/dashboard" })
+                  signIn.social({ provider: "github", callbackURL: nextPath })
                 }
               >
                 <Github className="h-4 w-4" />
@@ -92,7 +95,7 @@ export default function SignInPage() {
                 className="w-full"
                 type="button"
                 onClick={() =>
-                  signIn.social({ provider: "google", callbackURL: "/dashboard" })
+                  signIn.social({ provider: "google", callbackURL: nextPath })
                 }
               >
                 <svg className="h-4 w-4" viewBox="0 0 24 24">
@@ -188,7 +191,11 @@ export default function SignInPage() {
             <p className="text-sm text-[hsl(var(--muted-foreground))]">
               Don&apos;t have an account?{" "}
               <Link
-                to="/sign-up"
+                to={
+                  nextPath !== "/dashboard"
+                    ? `/sign-up?next=${encodeURIComponent(nextPath)}`
+                    : "/sign-up"
+                }
                 className="nav-link font-medium text-[hsl(var(--foreground))]"
               >
                 Sign up

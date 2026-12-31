@@ -15,8 +15,12 @@ import {
 } from "../lib/rate-limit";
 import { hmacSha256Hex, sha256Hex, randomHex } from "../lib/crypto";
 import { AgentBootstrapRequest } from "../schema/api";
+import { billingRouter } from "./billing";
 
 export const apiRouter = new Hono<{ Bindings: Env }>();
+
+// Self-serve Stripe billing endpoints
+apiRouter.route("/v1/billing", billingRouter);
 
 /** Monthly credits of the free plan: once per device, see claimFreeCredits. */
 const FREE_CREDITS = 500;
@@ -93,7 +97,7 @@ apiRouter.get("/openapi.json", async (c) => {
     servers: [{ url: "https://extractvibe.com", description: "Production" }],
     paths: {
       "/api/health": { get: { summary: "Health check", responses: { "200": { description: "OK" } } } },
-      "/api/extract": { post: { summary: "Start brand extraction", description: "Anonymous: 3/day. Authenticated: uses 1 credit.", requestBody: { content: { "application/json": { schema: { type: "object", properties: { url: { type: "string" } }, required: ["url"] } } } }, responses: { "202": { description: "Extraction started" }, "429": { description: "Rate limited" } } } },
+      "/api/extract": { post: { summary: "Start brand extraction", description: "Anonymous: 3/day. Authenticated: uses 1 credit (Pro plan is unlimited).", requestBody: { content: { "application/json": { schema: { type: "object", properties: { url: { type: "string" } }, required: ["url"] } } } }, responses: { "202": { description: "Extraction started" }, "402": { description: "Credit quota exceeded (includes upgradeUrl)" }, "429": { description: "Rate limited" } } } },
       "/api/extract/{jobId}": { get: { summary: "Poll job status", parameters: [{ name: "jobId", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "Job status" } } } },
       "/api/extract/{jobId}/result": { get: { summary: "Get extraction result", responses: { "200": { description: "Full brand kit" } } } },
       "/api/extract/{jobId}/export/{format}": { get: { summary: "Export brand kit", parameters: [{ name: "format", in: "path", required: true, schema: { type: "string", enum: ["json", "css", "tailwind", "markdown", "tokens", "design-md"] } }], responses: { "200": { description: "Exported file" } } } },
@@ -104,6 +108,10 @@ apiRouter.get("/openapi.json", async (c) => {
       "/api/assets/{key}": { get: { summary: "Read a public extracted brand asset", responses: { "200": { description: "Asset bytes" }, "404": { description: "Asset not found" } } } },
       "/api/extract/history": { get: { summary: "List extraction history", security: [{ cookieAuth: [] }, { apiKeyAuth: [] }], responses: { "200": { description: "Extraction list" } } } },
       "/api/credits": { get: { summary: "Get credit balance", security: [{ cookieAuth: [] }, { apiKeyAuth: [] }], responses: { "200": { description: "Credits" } } } },
+      "/api/v1/billing/status": { get: { summary: "Get billing config and current subscription status", responses: { "200": { description: "Billing status" } } } },
+      "/api/v1/billing/checkout": { post: { summary: "Create Stripe Checkout session for Starter or Pro", security: [{ cookieAuth: [] }], responses: { "200": { description: "Checkout URL" }, "401": { description: "Unauthorized" }, "503": { description: "Billing disabled" } } } },
+      "/api/v1/billing/portal": { post: { summary: "Create Stripe Customer Portal session", security: [{ cookieAuth: [] }], responses: { "200": { description: "Portal URL" }, "401": { description: "Unauthorized" }, "503": { description: "Billing disabled" } } } },
+      "/api/v1/billing/webhook": { post: { summary: "Stripe webhook receiver (HMAC-SHA256 verified)", responses: { "200": { description: "Event received" }, "400": { description: "Invalid signature" } } } },
       "/api/keys": { get: { summary: "List API keys", security: [{ cookieAuth: [] }], responses: { "200": { description: "Key list" } } }, post: { summary: "Create API key", security: [{ cookieAuth: [] }], responses: { "201": { description: "Key created" } } } },
       "/api/keys/{id}": { delete: { summary: "Revoke API key", security: [{ cookieAuth: [] }], responses: { "200": { description: "Key revoked" } } } },
       "/api/agent/bootstrap": { post: { summary: "Self-provision an API key for AI agents", description: "No auth required. Rate limited to 3 per IP per 24h. Creates a pseudo-user with 25 credits and returns an API key with a 30-day claim URL.", requestBody: { content: { "application/json": { schema: { type: "object", properties: { agent_name: { type: "string", minLength: 1, maxLength: 64, pattern: "^[a-zA-Z0-9-]+$" }, contact_email: { type: "string", format: "email" } }, required: ["agent_name"] } } } }, responses: { "201": { description: "Agent bootstrapped successfully" }, "400": { description: "Invalid request" }, "429": { description: "Rate limited" } } } },
@@ -141,6 +149,9 @@ apiRouter.get("/", (c) => {
       asset: "GET /api/assets/brands/:domain/:key",
       history: "GET /api/extract/history",
       credits: "GET /api/credits",
+      billingStatus: "GET /api/v1/billing/status",
+      billingCheckout: "POST /api/v1/billing/checkout",
+      billingPortal: "POST /api/v1/billing/portal",
       keys: "GET /api/keys",
       agentBootstrap: "POST /api/agent/bootstrap",
     },
@@ -296,15 +307,22 @@ apiRouter.post("/extract", async (c) => {
     if (!rl.allowed) return rateLimitResponse(c, rl);
     setRateLimitHeaders(c, rl);
 
-    // Credit check for authenticated users
-    if (auth.authenticated && auth.userId) {
+    // Credit check for authenticated users (Pro plan has unlimited extractions)
+    if (auth.authenticated && auth.userId && auth.plan !== "pro") {
+      const origin = (c.env.BETTER_AUTH_URL?.trim() || new URL(c.req.url).origin).replace(/\/$/, "");
+      const quotaPayload = {
+        error: "No credits remaining. Upgrade your plan or wait for monthly reset.",
+        code: "QUOTA_EXCEEDED",
+        plan: auth.plan || "free",
+        upgradeUrl: `${origin}/pricing`,
+      };
       const credits = await getUserCredits(c.env, auth.userId);
       if (credits <= 0) {
-        return c.json({ error: "No credits remaining. Upgrade your plan or wait for monthly reset." }, 402);
+        return c.json(quotaPayload, 402);
       }
       const deducted = await deductCredit(c.env, auth.userId);
       if (!deducted) {
-        return c.json({ error: "No credits remaining. Upgrade your plan or wait for monthly reset." }, 402);
+        return c.json(quotaPayload, 402);
       }
     }
   }

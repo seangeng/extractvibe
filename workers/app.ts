@@ -309,7 +309,7 @@ app.all("*", async (c) => {
 async function handleScheduled(env: Env): Promise<void> {
   await env.DB.prepare(
     `UPDATE credit SET balance = "monthlyAllowance", "resetAt" = datetime('now', '+1 month')
-     WHERE "resetAt" <= datetime('now')`
+     WHERE plan != 'pro' AND "resetAt" <= datetime('now')`
   ).run();
 }
 

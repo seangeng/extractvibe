@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { Link, useLoaderData, useNavigate } from "react-router";
+import { Link, useLoaderData, useNavigate, useSearchParams } from "react-router";
 import { Loader2, Github } from "lucide-react";
 import { signIn } from "~/lib/auth-client";
+import { getSafeNextPath } from "~/lib/billing";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { ErrorAlert } from "~/components/error-alert";
@@ -35,6 +36,8 @@ export function meta() {
 export default function SignUpPage() {
   const { checksDevice } = useLoaderData<typeof loader>();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const nextPath = getSafeNextPath(searchParams.get("next"), "/dashboard");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -65,7 +68,7 @@ export default function SignUpPage() {
         return;
       }
 
-      navigate("/dashboard");
+      navigate(nextPath);
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Something went wrong. Please try again."
@@ -98,7 +101,7 @@ export default function SignUpPage() {
                 className="w-full"
                 type="button"
                 onClick={() =>
-                  signIn.social({ provider: "github", callbackURL: "/dashboard" })
+                  signIn.social({ provider: "github", callbackURL: nextPath })
                 }
               >
                 <Github className="h-4 w-4" />
@@ -109,7 +112,7 @@ export default function SignUpPage() {
                 className="w-full"
                 type="button"
                 onClick={() =>
-                  signIn.social({ provider: "google", callbackURL: "/dashboard" })
+                  signIn.social({ provider: "google", callbackURL: nextPath })
                 }
               >
                 <svg className="h-4 w-4" viewBox="0 0 24 24">
@@ -239,7 +242,11 @@ export default function SignUpPage() {
             <p className="text-sm text-[hsl(var(--muted-foreground))]">
               Already have an account?{" "}
               <Link
-                to="/sign-in"
+                to={
+                  nextPath !== "/dashboard"
+                    ? `/sign-in?next=${encodeURIComponent(nextPath)}`
+                    : "/sign-in"
+                }
                 className="nav-link font-medium text-[hsl(var(--foreground))]"
               >
                 Sign in

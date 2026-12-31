@@ -83,13 +83,23 @@ async function lookupApiKey(
 }
 
 /**
- * Get a user's plan from the credit table.
+ * Get a user's plan from the credit table, falling back to user.plan_tier.
  */
 async function getUserPlan(env: Env, userId: string): Promise<string> {
   const row = await env.DB.prepare(
     `SELECT plan FROM credit WHERE "userId" = ?`
   ).bind(userId).first<{ plan: string }>();
-  return row?.plan || "free";
+  if (row?.plan) return row.plan;
+
+  try {
+    const userRow = await env.DB.prepare(
+      `SELECT plan_tier FROM "user" WHERE id = ?`
+    ).bind(userId).first<{ plan_tier: string | null }>();
+    if (userRow?.plan_tier) return userRow.plan_tier;
+  } catch {
+    // Older local DBs before migration 0005 will not have plan_tier yet
+  }
+  return "free";
 }
 
 /**
