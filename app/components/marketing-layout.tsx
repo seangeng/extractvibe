@@ -59,16 +59,16 @@ const footerColumns: Array<{
   {
     heading: "Developers",
     links: [
-      { label: "API Docs", href: "/docs" },
-      { label: "REST API Reference", href: "/docs" },
-      { label: "WebSocket API", href: "/docs" },
-      { label: "Authentication", href: "/docs" },
+      { label: "API Docs", href: "https://docs.extractvibe.com", external: true },
+      { label: "REST API Reference", href: "https://docs.extractvibe.com/endpoints/extract", external: true },
+      { label: "WebSocket API", href: "https://docs.extractvibe.com/endpoints/extract", external: true },
+      { label: "Authentication", href: "https://docs.extractvibe.com/authentication", external: true },
       { label: "CLI", href: "/cli" },
       { label: "Open Source", href: "/open-source" },
       { label: "GitHub", href: "https://github.com/seangeng/extractvibe", external: true },
-      { label: "OpenAPI Spec", href: "/docs" },
-      { label: "SDKs", href: "/docs" },
-      { label: "Self-Hosting Guide", href: "/docs" },
+      { label: "OpenAPI Spec", href: "https://extractvibe.com/api/openapi.json", external: true },
+      { label: "MCP Server", href: "https://docs.extractvibe.com/mcp", external: true },
+      { label: "Rate Limits", href: "https://docs.extractvibe.com/rate-limits-and-billing", external: true },
       { label: "Contributing", href: "https://github.com/seangeng/extractvibe", external: true },
     ],
   },
@@ -167,12 +167,12 @@ function MarketingNav() {
             >
               Brands
             </Link>
-            <Link
-              to="/docs"
+            <a
+              href="https://docs.extractvibe.com"
               className="nav-link text-sm font-medium text-[hsl(var(--muted-foreground))] transition-colors hover:text-[hsl(var(--foreground))]"
             >
               Docs
-            </Link>
+            </a>
             <Link
               to="/pricing"
               className="nav-link text-sm font-medium text-[hsl(var(--muted-foreground))] transition-colors hover:text-[hsl(var(--foreground))]"

@@ -32,7 +32,7 @@ const app = new Hono<{ Bindings: Env }>();
 // ---------------------------------------------------------------------------
 app.use("/api/*", async (c, next) => {
   // Build allowed origins from BETTER_AUTH_URL (supports dev/staging/prod)
-  const origins = ["https://extractvibe.com"];
+  const origins = ["https://extractvibe.com", "https://docs.extractvibe.com"];
   if (c.env.BETTER_AUTH_URL) {
     origins.push(c.env.BETTER_AUTH_URL);
   }
@@ -167,7 +167,6 @@ app.get("/sitemap.xml", async (c) => {
     { loc: "/", changefreq: "weekly", priority: "1.0" },
     { loc: "/sign-in", changefreq: "monthly", priority: "0.3" },
     { loc: "/sign-up", changefreq: "monthly", priority: "0.5" },
-    { loc: "/docs", changefreq: "weekly", priority: "0.8" },
     { loc: "/brands", changefreq: "weekly", priority: "0.9" },
     { loc: "/compare/brandfetch", changefreq: "monthly", priority: "0.9" },
     { loc: "/pricing", changefreq: "monthly", priority: "0.9" },
@@ -270,16 +269,25 @@ const docsRoutes: Record<string, () => string> = {
   "design-md.md": getDesignMdDocsMd,
 };
 
-app.get("/docs/:file", (c) => {
-  const file = c.req.param("file");
-  const generator = docsRoutes[file];
-  if (!generator) {
-    return c.notFound();
+app.get("/docs", (c) => {
+  const search = new URL(c.req.url).search;
+  return c.redirect(`https://docs.extractvibe.com${search}`, 301);
+});
+
+app.get("/docs/*", (c) => {
+  const url = new URL(c.req.url);
+  const subpath = url.pathname.replace(/^\/docs\/?/, "");
+  const generator = docsRoutes[subpath];
+  if (generator) {
+    return c.body(generator(), 200, {
+      "Content-Type": "text/markdown; charset=utf-8",
+      "Cache-Control": "public, max-age=3600",
+    });
   }
-  return c.body(generator(), 200, {
-    "Content-Type": "text/markdown; charset=utf-8",
-    "Cache-Control": "public, max-age=3600",
-  });
+  const target = subpath
+    ? `https://docs.extractvibe.com/${subpath}${url.search}`
+    : `https://docs.extractvibe.com${url.search}`;
+  return c.redirect(target, 301);
 });
 
 // llms-full.txt — complete API documentation in one file

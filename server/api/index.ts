@@ -135,7 +135,7 @@ apiRouter.get("/", (c) => {
   return c.json({
     name: "ExtractVibe API",
     version: "0.1.0",
-    docs: "https://extractvibe.com",
+    docs: "https://docs.extractvibe.com",
     endpoints: {
       health: "GET /api/health",
       extract: "POST /api/extract",
@@ -282,7 +282,7 @@ apiRouter.post("/agent/bootstrap", async (c) => {
       claim_url: `https://extractvibe.com/claim/${claimToken}`,
       claim_instructions:
         "Give this URL to a human to link this API key to their account. The key works immediately but expires in 30 days unless claimed.",
-      docs_url: "https://extractvibe.com/docs",
+      docs_url: "https://docs.extractvibe.com",
       expires_at: expiresAt,
     },
     201

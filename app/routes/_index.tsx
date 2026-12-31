@@ -238,12 +238,12 @@ export default function LandingPage() {
               >
                 Brands
               </Link>
-              <Link
-                to="/docs"
+              <a
+                href="https://docs.extractvibe.com"
                 className="nav-link text-sm font-medium text-[hsl(var(--muted-foreground))] transition-colors hover:text-[hsl(var(--foreground))]"
               >
                 Docs
-              </Link>
+              </a>
               <Link
                 to="/pricing"
                 className="nav-link text-sm font-medium text-[hsl(var(--muted-foreground))] transition-colors hover:text-[hsl(var(--foreground))]"
