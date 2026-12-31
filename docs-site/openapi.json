@@ -1,0 +1,934 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "ExtractVibe API",
+    "version": "0.1.0",
+    "description": "Brand intelligence API for extracting colors, typography, logos, buttons, effects, voice, brand rules, and DESIGN.md files from any public website.",
+    "contact": {
+      "url": "https://extractvibe.com"
+    },
+    "license": {
+      "name": "MIT",
+      "url": "https://opensource.org/licenses/MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "https://extractvibe.com",
+      "description": "Production"
+    }
+  ],
+  "tags": [
+    { "name": "Meta", "description": "Health checks, index, and OpenAPI discovery" },
+    { "name": "Extraction", "description": "Start, poll, stream, list, and export brand extraction jobs" },
+    { "name": "Brand", "description": "Look up cached brand kits, DESIGN.md files, and extracted assets" },
+    { "name": "Account", "description": "Credit balance and API key management" },
+    { "name": "Agent Bootstrap", "description": "Self-provisioned keys and account claiming for AI agents" }
+  ],
+  "components": {
+    "securitySchemes": {
+      "apiKeyAuth": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "x-api-key",
+        "description": "API key with ev_ prefix created in the dashboard, via POST /api/keys, or via POST /api/agent/bootstrap."
+      },
+      "cookieAuth": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "__Secure-better-auth.session_token",
+        "description": "Better Auth session cookie set on sign-in."
+      }
+    },
+    "schemas": {
+      "ErrorResponse": {
+        "type": "object",
+        "required": ["error"],
+        "properties": {
+          "error": { "type": "string" }
+        }
+      },
+      "RateLimitError": {
+        "type": "object",
+        "required": ["error", "limit", "retryAfter"],
+        "properties": {
+          "error": { "type": "string", "example": "Rate limit exceeded" },
+          "limit": { "type": "integer", "example": 120 },
+          "retryAfter": { "type": "integer", "example": 45 }
+        }
+      },
+      "ExtractRequest": {
+        "type": "object",
+        "required": ["url"],
+        "properties": {
+          "url": {
+            "type": "string",
+            "maxLength": 2048,
+            "description": "Public HTTP or HTTPS URL (or bare domain, which defaults to https://). Private/loopback hostnames are rejected.",
+            "example": "https://stripe.com"
+          }
+        }
+      },
+      "ExtractResponse": {
+        "type": "object",
+        "required": ["jobId", "domain"],
+        "properties": {
+          "jobId": { "type": "string", "format": "uuid" },
+          "domain": { "type": "string", "example": "stripe.com" }
+        }
+      },
+      "JobStatusResponse": {
+        "type": "object",
+        "required": ["jobId", "status"],
+        "properties": {
+          "jobId": { "type": "string", "format": "uuid" },
+          "status": {
+            "type": "object",
+            "properties": {
+              "status": { "type": "string", "example": "complete" },
+              "error": { "type": ["string", "object", "null"] },
+              "output": { "type": ["object", "null"] }
+            }
+          },
+          "dbStatus": { "type": "string", "example": "complete" },
+          "qualityScore": { "type": ["number", "null"], "example": 92 },
+          "errorMessage": { "type": ["string", "null"] }
+        }
+      },
+      "HistoryItem": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "domain": { "type": "string" },
+          "url": { "type": "string" },
+          "status": { "type": "string" },
+          "durationMs": { "type": ["integer", "null"] },
+          "qualityScore": { "type": ["number", "null"] },
+          "errorMessage": { "type": ["string", "null"] },
+          "designMdLintStatus": { "type": ["string", "null"] },
+          "designMdLintErrorCount": { "type": ["integer", "null"] },
+          "designMdLintWarningCount": { "type": ["integer", "null"] },
+          "createdAt": { "type": "string" },
+          "completedAt": { "type": ["string", "null"] }
+        }
+      },
+      "ColorValue": {
+        "type": "object",
+        "properties": {
+          "hex": { "type": "string", "example": "#635BFF" },
+          "rgb": {
+            "type": "object",
+            "properties": {
+              "r": { "type": "integer" },
+              "g": { "type": "integer" },
+              "b": { "type": "integer" }
+            }
+          },
+          "role": { "type": "string" },
+          "source": { "type": "string" },
+          "confidence": { "type": "number" }
+        }
+      },
+      "BrandKit": {
+        "type": "object",
+        "required": ["meta"],
+        "properties": {
+          "meta": {
+            "type": "object",
+            "properties": {
+              "url": { "type": "string" },
+              "domain": { "type": "string" },
+              "extractedAt": { "type": "string" },
+              "schemaVersion": { "type": "string", "example": "v1" },
+              "durationMs": { "type": "integer" },
+              "extractionDepth": { "type": "integer" }
+            }
+          },
+          "identity": {
+            "type": "object",
+            "properties": {
+              "brandName": { "type": "string" },
+              "tagline": { "type": "string" },
+              "description": { "type": "string" },
+              "archetypes": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": { "type": "string" },
+                    "confidence": { "type": "number" }
+                  }
+                }
+              }
+            }
+          },
+          "logos": { "type": "array", "items": { "type": "object" } },
+          "colors": {
+            "type": "object",
+            "properties": {
+              "lightMode": { "type": "object", "additionalProperties": { "$ref": "#/components/schemas/ColorValue" } },
+              "darkMode": { "type": "object", "additionalProperties": { "$ref": "#/components/schemas/ColorValue" } },
+              "semantic": { "type": "object", "additionalProperties": { "$ref": "#/components/schemas/ColorValue" } },
+              "rawPalette": { "type": "array", "items": { "$ref": "#/components/schemas/ColorValue" } }
+            }
+          },
+          "typography": { "type": "object" },
+          "spacing": { "type": "object" },
+          "assets": { "type": "array", "items": { "type": "object" } },
+          "voice": { "type": "object" },
+          "rules": {
+            "type": "object",
+            "properties": {
+              "dos": { "type": "array", "items": { "type": "string" } },
+              "donts": { "type": "array", "items": { "type": "string" } },
+              "source": { "type": "string", "enum": ["inferred", "official", "merged"] }
+            }
+          },
+          "vibe": { "type": "object" },
+          "officialGuidelines": { "type": "object" },
+          "buttons": { "type": "object" },
+          "effects": { "type": "object" },
+          "designAssets": { "type": "array", "items": { "type": "object" } },
+          "ogImage": { "type": "string" }
+        }
+      },
+      "CreditsResponse": {
+        "type": "object",
+        "required": ["credits", "plan"],
+        "properties": {
+          "credits": { "type": "integer", "example": 498 },
+          "plan": { "type": "string", "example": "free" }
+        }
+      },
+      "ApiKeyItem": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "name": { "type": "string" },
+          "createdAt": { "type": "string" },
+          "lastUsedAt": { "type": ["string", "null"] }
+        }
+      },
+      "CreateKeyRequest": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string", "maxLength": 100, "example": "CI Brand Sync" }
+        }
+      },
+      "CreateKeyResponse": {
+        "type": "object",
+        "required": ["id", "name", "key"],
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "name": { "type": "string" },
+          "key": { "type": "string", "example": "ev_a1b2c3d4..." }
+        }
+      },
+      "AgentBootstrapRequest": {
+        "type": "object",
+        "required": ["agent_name"],
+        "properties": {
+          "agent_name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[a-zA-Z0-9-]+$",
+            "example": "design-sync-agent"
+          },
+          "contact_email": {
+            "type": "string",
+            "format": "email",
+            "example": "ops@example.com"
+          }
+        }
+      },
+      "AgentBootstrapResponse": {
+        "type": "object",
+        "required": ["api_key", "credits", "claim_url", "claim_instructions", "docs_url", "expires_at"],
+        "properties": {
+          "api_key": { "type": "string", "example": "ev_9f8e7d6c..." },
+          "credits": { "type": "integer", "example": 25 },
+          "claim_url": { "type": "string", "format": "uri" },
+          "claim_instructions": { "type": "string" },
+          "docs_url": { "type": "string", "format": "uri" },
+          "expires_at": { "type": "string", "format": "date-time" }
+        }
+      }
+    }
+  },
+  "paths": {
+    "/api": {
+      "get": {
+        "operationId": "getApiIndex",
+        "summary": "API index",
+        "description": "Lists available ExtractVibe API endpoints and current API version.",
+        "tags": ["Meta"],
+        "responses": {
+          "200": {
+            "description": "Endpoint directory",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "name": { "type": "string" },
+                    "version": { "type": "string" },
+                    "docs": { "type": "string" },
+                    "endpoints": { "type": "object", "additionalProperties": { "type": "string" } }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/health": {
+      "get": {
+        "operationId": "getHealth",
+        "summary": "Health check",
+        "description": "Returns API health status and version string.",
+        "tags": ["Meta"],
+        "responses": {
+          "200": {
+            "description": "Service is healthy",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": { "type": "boolean", "example": true },
+                    "version": { "type": "string", "example": "0.1.0" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/openapi.json": {
+      "get": {
+        "operationId": "getOpenApiSpec",
+        "summary": "OpenAPI specification",
+        "description": "Returns the machine-readable OpenAPI 3.1.0 document.",
+        "tags": ["Meta"],
+        "responses": {
+          "200": {
+            "description": "OpenAPI 3.1.0 JSON document",
+            "content": {
+              "application/json": { "schema": { "type": "object" } }
+            }
+          }
+        }
+      }
+    },
+    "/api/extract": {
+      "post": {
+        "operationId": "startExtraction",
+        "summary": "Start a brand extraction job",
+        "description": "Queues a brand extraction workflow for a public URL. Anonymous callers get 3 extractions per day by IP. Authenticated callers consume 1 credit.",
+        "tags": ["Extraction"],
+        "security": [{ "apiKeyAuth": [] }, { "cookieAuth": [] }, {}],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/ExtractRequest" }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Extraction workflow started",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ExtractResponse" }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid, missing, or private URL",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "402": {
+            "description": "No credits remaining",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "409": {
+            "description": "Extraction already queued or running for this domain",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": { "type": "string" },
+                    "jobId": { "type": "string", "format": "uuid" }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/RateLimitError" } }
+            }
+          }
+        }
+      }
+    },
+    "/api/extract/history": {
+      "get": {
+        "operationId": "listExtractionHistory",
+        "summary": "List extraction history",
+        "description": "Returns the 50 most recent extractions for the authenticated user, including quality scores and DESIGN.md lint counts.",
+        "tags": ["Extraction"],
+        "security": [{ "apiKeyAuth": [] }, { "cookieAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "Recent extractions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "extractions": {
+                      "type": "array",
+                      "items": { "$ref": "#/components/schemas/HistoryItem" }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/RateLimitError" } }
+            }
+          }
+        }
+      }
+    },
+    "/api/extract/{jobId}": {
+      "get": {
+        "operationId": "getExtractionStatus",
+        "summary": "Poll extraction job status",
+        "description": "Returns Cloudflare Workflow status augmented with D1 dbStatus, qualityScore, and errorMessage.",
+        "tags": ["Extraction"],
+        "security": [{ "apiKeyAuth": [] }, { "cookieAuth": [] }, {}],
+        "parameters": [
+          {
+            "name": "jobId",
+            "in": "path",
+            "required": true,
+            "description": "Job UUID returned by POST /api/extract",
+            "schema": { "type": "string", "format": "uuid" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Job status",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/JobStatusResponse" } }
+            }
+          },
+          "404": {
+            "description": "Job not found",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/RateLimitError" } }
+            }
+          }
+        }
+      }
+    },
+    "/api/extract/{jobId}/result": {
+      "get": {
+        "operationId": "getExtractionResult",
+        "summary": "Get extraction result",
+        "description": "Returns the completed v1 brand kit JSON cached for a job ID.",
+        "tags": ["Extraction"],
+        "security": [{ "apiKeyAuth": [] }, { "cookieAuth": [] }, {}],
+        "parameters": [
+          {
+            "name": "jobId",
+            "in": "path",
+            "required": true,
+            "description": "Completed job UUID",
+            "schema": { "type": "string", "format": "uuid" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Full brand kit JSON",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/BrandKit" } }
+            }
+          },
+          "404": {
+            "description": "Result not found or still processing",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/RateLimitError" } }
+            }
+          }
+        }
+      }
+    },
+    "/api/extract/{jobId}/export/{format}": {
+      "get": {
+        "operationId": "exportBrandKit",
+        "summary": "Export brand kit",
+        "description": "Downloads the brand kit in json, css, tailwind, markdown, tokens, or design-md format. Authenticated and scoped to the job owner.",
+        "tags": ["Extraction"],
+        "security": [{ "apiKeyAuth": [] }, { "cookieAuth": [] }],
+        "parameters": [
+          {
+            "name": "jobId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" }
+          },
+          {
+            "name": "format",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": ["json", "css", "tailwind", "markdown", "tokens", "design-md"]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Exported brand kit file attachment",
+            "content": {
+              "application/json": { "schema": { "type": "object" } },
+              "text/css": { "schema": { "type": "string" } },
+              "text/markdown": { "schema": { "type": "string" } }
+            }
+          },
+          "400": {
+            "description": "Unsupported export format",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "404": {
+            "description": "Job not found or not owned by caller",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      }
+    },
+    "/api/ws/{jobId}": {
+      "get": {
+        "operationId": "streamExtractionProgress",
+        "summary": "Stream job progress over WebSocket",
+        "description": "Upgrades to a WebSocket connection backed by JobProgressDO for live stage progress updates. Returns 426 if the Upgrade: websocket header is missing.",
+        "tags": ["Extraction"],
+        "parameters": [
+          {
+            "name": "jobId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" }
+          }
+        ],
+        "responses": {
+          "101": { "description": "Switching Protocols to WebSocket" },
+          "426": {
+            "description": "Expected WebSocket upgrade",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      }
+    },
+    "/api/brand/{domain}": {
+      "get": {
+        "operationId": "getBrandByDomain",
+        "summary": "Get cached brand kit by domain",
+        "description": "Returns the latest cached brand kit for a domain that has already been extracted.",
+        "tags": ["Brand"],
+        "security": [{ "apiKeyAuth": [] }, { "cookieAuth": [] }, {}],
+        "parameters": [
+          {
+            "name": "domain",
+            "in": "path",
+            "required": true,
+            "example": "stripe.com",
+            "schema": { "type": "string" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Cached brand kit",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/BrandKit" } }
+            }
+          },
+          "404": {
+            "description": "Brand not extracted yet",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      }
+    },
+    "/api/brand/{domain}/design.md": {
+      "get": {
+        "operationId": "getBrandDesignMd",
+        "summary": "Get public DESIGN.md for a domain",
+        "description": "Returns a DESIGN.md markdown file ready to drop into a project root for coding agents. Edge-cached for 1 hour and generated on demand if a cached brand kit exists.",
+        "tags": ["Brand"],
+        "security": [{ "apiKeyAuth": [] }, { "cookieAuth": [] }, {}],
+        "parameters": [
+          {
+            "name": "domain",
+            "in": "path",
+            "required": true,
+            "example": "stripe.com",
+            "schema": { "type": "string" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "DESIGN.md markdown document",
+            "content": {
+              "text/markdown": { "schema": { "type": "string" } }
+            }
+          },
+          "404": {
+            "description": "No brand kit cached for this domain",
+            "content": {
+              "text/markdown": { "schema": { "type": "string" } }
+            }
+          }
+        }
+      }
+    },
+    "/api/brand/{domain}/design.md/lint": {
+      "get": {
+        "operationId": "lintBrandDesignMd",
+        "summary": "Lint a domain's DESIGN.md",
+        "description": "Returns structured lint errors and warnings for a domain's cached DESIGN.md file.",
+        "tags": ["Brand"],
+        "security": [{ "apiKeyAuth": [] }, { "cookieAuth": [] }, {}],
+        "parameters": [
+          {
+            "name": "domain",
+            "in": "path",
+            "required": true,
+            "example": "stripe.com",
+            "schema": { "type": "string" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Lint result object",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": { "type": "boolean" },
+                    "errors": { "type": "array", "items": { "type": "object" } },
+                    "warnings": { "type": "array", "items": { "type": "object" } }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "DESIGN.md not generated for this domain",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      }
+    },
+    "/api/assets/{key}": {
+      "get": {
+        "operationId": "getBrandAsset",
+        "summary": "Fetch a public extracted brand asset",
+        "description": "Serves copied logos and screenshots stored under the brands/ prefix in R2 with immutable caching.",
+        "tags": ["Brand"],
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "description": "R2 object key starting with brands/ (for example brands/stripe.com/logo.svg)",
+            "schema": { "type": "string" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Asset binary",
+            "content": {
+              "application/octet-stream": { "schema": { "type": "string", "format": "binary" } }
+            }
+          },
+          "400": {
+            "description": "Malformed asset key",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "404": {
+            "description": "Asset not found or outside brands/ prefix",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      }
+    },
+    "/api/credits": {
+      "get": {
+        "operationId": "getCredits",
+        "summary": "Get credit balance",
+        "description": "Returns remaining monthly extraction credits and current plan for the authenticated user.",
+        "tags": ["Account"],
+        "security": [{ "apiKeyAuth": [] }, { "cookieAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "Credit balance and plan",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/CreditsResponse" } }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      }
+    },
+    "/api/keys": {
+      "get": {
+        "operationId": "listApiKeys",
+        "summary": "List API keys",
+        "description": "Lists metadata for all active API keys owned by the authenticated user.",
+        "tags": ["Account"],
+        "security": [{ "apiKeyAuth": [] }, { "cookieAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "API keys list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "keys": {
+                      "type": "array",
+                      "items": { "$ref": "#/components/schemas/ApiKeyItem" }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "createApiKey",
+        "summary": "Create an API key",
+        "description": "Creates a new ev_ API key. The plaintext key is returned once in the response.",
+        "tags": ["Account"],
+        "security": [{ "apiKeyAuth": [] }, { "cookieAuth": [] }],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": { "schema": { "$ref": "#/components/schemas/CreateKeyRequest" } }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Key created",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/CreateKeyResponse" } }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      }
+    },
+    "/api/keys/{id}": {
+      "delete": {
+        "operationId": "revokeApiKey",
+        "summary": "Revoke an API key",
+        "description": "Permanently deletes an API key belonging to the authenticated user.",
+        "tags": ["Account"],
+        "security": [{ "apiKeyAuth": [] }, { "cookieAuth": [] }],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Key deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": { "ok": { "type": "boolean", "example": true } }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "404": {
+            "description": "Key not found",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      }
+    },
+    "/api/agent/bootstrap": {
+      "post": {
+        "operationId": "bootstrapAgent",
+        "summary": "Self-provision an API key for an AI agent",
+        "description": "Creates an agent account with 25 free credits, returns an ev_ API key immediately, and provides a 30-day claim URL so a human can adopt the account. Limited to 3 requests per IP per 24 hours.",
+        "tags": ["Agent Bootstrap"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": { "schema": { "$ref": "#/components/schemas/AgentBootstrapRequest" } }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Agent key provisioned",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/AgentBootstrapResponse" } }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "429": {
+            "description": "Exceeded 3 bootstraps per IP per 24 hours",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      }
+    },
+    "/api/claim/{token}": {
+      "post": {
+        "operationId": "claimAgentAccount",
+        "summary": "Claim an agent-bootstrapped account",
+        "description": "Transfers API keys, remaining credits, and extraction history from a bootstrapped agent account into the authenticated user's account.",
+        "tags": ["Agent Bootstrap"],
+        "security": [{ "cookieAuth": [] }, { "apiKeyAuth": [] }],
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "description": "32-character hex claim token from claim_url",
+            "schema": { "type": "string" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Account claimed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": { "type": "boolean", "example": true },
+                    "keysTransferred": { "type": "integer", "example": 1 },
+                    "creditsTransferred": { "type": "integer", "example": 22 }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Cannot claim your own account",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "404": {
+            "description": "Claim token not found or expired",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      }
+    }
+  }
+}

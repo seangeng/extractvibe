@@ -1,0 +1,79 @@
+---
+title: Brand & DESIGN.md
+description: Read cached brand kits by domain, fetch public DESIGN.md files for AI coding agents, inspect lint reports, and download extracted R2 brand assets.
+openapi: "GET /api/brand/{domain}"
+icon: file-text
+---
+
+## Get cached brand kit by domain
+
+<Endpoint
+  title="Get brand kit"
+  method="GET"
+  path="/api/brand/{domain}"
+  auth="Optional"
+  rateLimit="Read tier limit"
+>
+Returns the latest cached v1 BrandKit JSON for a domain. Returns `404` if the domain has not been extracted yet.
+</Endpoint>
+
+```bash
+curl "https://extractvibe.com/api/brand/stripe.com"
+```
+
+Strip `www.` when passing `domain` (for example `stripe.com`, not `www.stripe.com`).
+
+## Get public DESIGN.md
+
+<Endpoint
+  title="Get DESIGN.md"
+  method="GET"
+  path="/api/brand/{domain}/design.md"
+  auth="Optional"
+  rateLimit="Read tier limit"
+>
+Returns a `text/markdown` document formatted to the DESIGN.md specification, ready to save next to `README.md` in any repository.
+</Endpoint>
+
+```bash
+curl "https://extractvibe.com/api/brand/stripe.com/design.md" -o DESIGN.md
+```
+
+Response headers include:
+
+- `Content-Type: text/markdown; charset=utf-8`
+- `Cache-Control: public, max-age=3600, s-maxage=3600`
+- `Link: <https://extractvibe.com/api/brand/{domain}>; rel="canonical"; type="application/json"`
+
+If a brand kit is cached for `{domain}` but `DESIGN.md` has not been generated yet, ExtractVibe generates and caches it for 72 hours on the first request.
+
+## Lint a domain's DESIGN.md
+
+<Endpoint
+  title="Lint DESIGN.md"
+  method="GET"
+  path="/api/brand/{domain}/design.md/lint"
+  auth="Optional"
+  rateLimit="Read tier limit"
+>
+Runs the ExtractVibe DESIGN.md linter against the cached document and returns structured error and warning findings.
+</Endpoint>
+
+```bash
+curl "https://extractvibe.com/api/brand/stripe.com/design.md/lint"
+```
+
+Returns `404` if no `DESIGN.md` is cached for that domain.
+
+## Fetch extracted brand assets
+
+<Endpoint
+  title="Get brand asset"
+  method="GET"
+  path="/api/assets/{key}"
+  auth="Public"
+>
+Serves copied logos and screenshots from R2 with `Cache-Control: public, max-age=31536000, immutable` and `Access-Control-Allow-Origin: *`.
+</Endpoint>
+
+Only keys under the `brands/` prefix are exposed (for example `/api/assets/brands/stripe.com/logo.svg`). Any request outside `brands/` returns `404`.

@@ -1,0 +1,143 @@
+---
+title: Keys, credits & agent bootstrap
+description: Check credit balance, create and revoke ev_ API keys, self-provision agent keys, and claim agent accounts.
+openapi: "GET /api/credits"
+icon: key-round
+---
+
+## Get credit balance
+
+<Endpoint
+  title="Get credits"
+  method="GET"
+  path="/api/credits"
+  auth="Required (x-api-key or session)"
+>
+Returns the authenticated user's remaining credit balance and current plan.
+</Endpoint>
+
+```bash
+curl "https://extractvibe.com/api/credits" \
+  -H "x-api-key: $EXTRACTVIBE_API_KEY"
+```
+
+```json
+{
+  "credits": 495,
+  "plan": "free"
+}
+```
+
+## List API keys
+
+<Endpoint
+  title="List API keys"
+  method="GET"
+  path="/api/keys"
+  auth="Required (x-api-key or session)"
+>
+Returns metadata (`id`, `name`, `createdAt`, `lastUsedAt`) for active keys. Key secrets are never returned again after creation.
+</Endpoint>
+
+```bash
+curl "https://extractvibe.com/api/keys" \
+  -H "x-api-key: $EXTRACTVIBE_API_KEY"
+```
+
+## Create an API key
+
+<Endpoint
+  title="Create API key"
+  method="POST"
+  path="/api/keys"
+  auth="Required (x-api-key or session)"
+>
+Creates a new `ev_` API key. `name` defaults to `"Default"` and is truncated to 100 characters. Returns `201 Created`.
+</Endpoint>
+
+```bash
+curl -X POST "https://extractvibe.com/api/keys" \
+  -H "Content-Type: application/json" \
+  -H "x-api-key: $EXTRACTVIBE_API_KEY" \
+  -d '{"name": "Production Worker"}'
+```
+
+```json
+{
+  "id": "a9d7f2c1-3b2a-4c11-9e1f-9a8b7c6d5e4f",
+  "name": "Production Worker",
+  "key": "ev_0123456789abcdef..."
+}
+```
+
+## Revoke an API key
+
+<Endpoint
+  title="Revoke API key"
+  method="DELETE"
+  path="/api/keys/{id}"
+  auth="Required (x-api-key or session)"
+>
+Deletes the key by UUID. Returns `{ "ok": true }` or `404` if not found for the authenticated user.
+</Endpoint>
+
+```bash
+curl -X DELETE "https://extractvibe.com/api/keys/a9d7f2c1-3b2a-4c11-9e1f-9a8b7c6d5e4f" \
+  -H "x-api-key: $EXTRACTVIBE_API_KEY"
+```
+
+## Bootstrap an agent API key
+
+<Endpoint
+  title="Agent bootstrap"
+  method="POST"
+  path="/api/agent/bootstrap"
+  auth="Public (no auth required)"
+  rateLimit="3 per IP per 24 hours"
+>
+Creates an agent account with 25 credits, an `ev_` API key, and a 30-day claim URL.
+</Endpoint>
+
+<ParamField name="agent_name" type="string" required location="body">
+Alphanumeric name with hyphens only (`^[a-zA-Z0-9-]+$`, 1 to 64 characters).
+</ParamField>
+
+<ParamField name="contact_email" type="string" location="body">
+Optional email address recorded in the claim payload.
+</ParamField>
+
+```bash
+curl -X POST "https://extractvibe.com/api/agent/bootstrap" \
+  -H "Content-Type: application/json" \
+  -d '{"agent_name": "claude-design-agent"}'
+```
+
+## Claim an agent account
+
+<Endpoint
+  title="Claim agent account"
+  method="POST"
+  path="/api/claim/{token}"
+  auth="Required (session or x-api-key)"
+>
+Transfers all API keys, remaining credits, and extraction history from the agent account into the authenticated user's account and deletes the temporary agent user.
+</Endpoint>
+
+```bash
+curl -X POST "https://extractvibe.com/api/claim/$CLAIM_TOKEN" \
+  -H "Cookie: __Secure-better-auth.session_token=$SESSION_TOKEN"
+```
+
+```json
+{
+  "ok": true,
+  "keysTransferred": 1,
+  "creditsTransferred": 22
+}
+```
+
+## Health and discovery endpoints
+
+- `GET /api/health` returns `{ "ok": true, "version": "0.1.0" }`.
+- `GET /api` returns the API endpoint directory.
+- `GET /api/openapi.json` (also aliased at `/.well-known/openapi.json`) returns the OpenAPI 3.1.0 JSON document.

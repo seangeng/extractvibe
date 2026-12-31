@@ -1,0 +1,62 @@
+---
+title: Rate limits, plans & errors
+description: Per-tier request limits, monthly credit allowances, response headers, and HTTP error codes for the ExtractVibe API.
+icon: gauge
+---
+
+## Rate limits
+
+Rate limits are tracked per authenticated user ID, or per client IP (`CF-Connecting-IP`) for anonymous callers.
+
+| Tier | Read limit (`GET`) | Extraction limit (`POST /api/extract`) |
+|---|---|---|
+| Anonymous | 30 requests / minute | 3 requests / 24 hours |
+| Free | 120 requests / minute | 20 requests / minute |
+| Starter | 300 requests / minute | 60 requests / minute |
+| Pro / Scale | 600 requests / minute | 120 requests / minute |
+
+`POST /api/agent/bootstrap` has a separate limit of 3 requests per IP per 24 hours.
+
+Every rate-limited response includes standard headers:
+
+- `X-RateLimit-Limit`: total allowed requests in the current window
+- `X-RateLimit-Remaining`: requests remaining in the window
+- `X-RateLimit-Reset`: Unix epoch timestamp (seconds) when the window resets
+- `Retry-After`: seconds until reset (sent on `429` responses)
+
+When exceeded, the API returns `429 Too Many Requests`:
+
+```json
+{
+  "error": "Rate limit exceeded",
+  "limit": 120,
+  "retryAfter": 42
+}
+```
+
+## Plans and credits
+
+Authenticated extractions deduct 1 credit per `POST /api/extract` call. Credits reset monthly on the account's `resetAt` schedule; unused credits do not roll over.
+
+| Plan | Price | Monthly extractions | API keys |
+|---|---|---|---|
+| Free | $0 / month | 500 | 1 key (web sign-up) |
+| Agent bootstrap (unclaimed) | $0 | 25 | 1 key (expires in 30 days unless claimed) |
+| Starter | $19 / month | 5,000 | 5 keys |
+| Pro | $49 / month | Unlimited | Unlimited keys |
+
+Reading cached brand kits (`GET /api/brand/{domain}`), polling job status, and exporting completed jobs do not deduct credits.
+
+## Error codes
+
+All JSON errors follow `{ "error": "<message>" }`.
+
+| Status | Meaning | Typical cause |
+|---|---|---|
+| `400` | Bad Request | Missing `url`, URL over 2048 chars, private/loopback hostname, invalid export `format`, invalid `agent_name`, or self-claim attempt |
+| `401` | Unauthorized | Missing or invalid `x-api-key` or session cookie on an authenticated endpoint |
+| `402` | Payment Required | Authenticated user has `0` credits remaining |
+| `404` | Not Found | Unknown `jobId`, result still processing, domain not extracted yet, key not owned by caller, or expired claim token |
+| `409` | Conflict | Same user already has a `queued` or `running` extraction for that domain (includes active `jobId`) |
+| `426` | Upgrade Required | Called `/api/ws/{jobId}` without `Upgrade: websocket` |
+| `429` | Too Many Requests | Rate limit exceeded; wait `retryAfter` seconds before retrying |

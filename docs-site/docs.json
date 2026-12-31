@@ -1,0 +1,182 @@
+{
+  "$schema": "https://docs.holydocs.com/schema.json",
+  "name": "ExtractVibe Docs",
+  "description": "API reference, MCP server guide, and DESIGN.md specification for ExtractVibe.",
+  "logo": {
+    "light": "/images/logo-light.svg",
+    "dark": "/images/logo-dark.svg",
+    "text": "ExtractVibe",
+    "href": "https://extractvibe.com"
+  },
+  "favicon": "/images/favicon.svg",
+  "theme": "holy",
+  "colors": {
+    "primary": "#E85D04",
+    "light": "#F97316",
+    "dark": "#C2410C"
+  },
+  "appearance": {
+    "default": "system",
+    "strict": false
+  },
+  "fonts": {
+    "heading": {
+      "family": "DM Sans",
+      "weight": 700,
+      "source": "https://fonts.googleapis.com/css2?family=DM+Sans:wght@500;600;700&display=swap"
+    },
+    "body": {
+      "family": "DM Sans",
+      "weight": 400,
+      "source": "https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&display=swap"
+    }
+  },
+  "styling": {
+    "eyebrows": "breadcrumbs",
+    "codeblocks": "dark"
+  },
+  "background": {
+    "decoration": "grid",
+    "color": {
+      "light": "#FAFAFA",
+      "dark": "#0A0A0A"
+    }
+  },
+  "search": {
+    "prompt": "Search endpoints, DESIGN.md, MCP tools, and rate limits...",
+    "hotkey": "k",
+    "placeholder": "Search ExtractVibe docs"
+  },
+  "assistant": {
+    "enabled": true,
+    "name": "ExtractVibe Docs Assistant",
+    "greeting": "Ask about brand extraction jobs, DESIGN.md exports, API keys, agent bootstrap, or MCP tools.",
+    "suggestedQuestions": [
+      "How do I start an extraction and poll for the result?",
+      "How do AI agents self-provision an API key?",
+      "How do I fetch a domain's DESIGN.md file?",
+      "Which export formats are supported?"
+    ],
+    "position": "bottom-right",
+    "theme": {
+      "accentColor": "#E85D04"
+    }
+  },
+  "api": {
+    "openapi": "./openapi.json",
+    "playground": {
+      "display": "interactive",
+      "proxy": true
+    },
+    "mdx": {
+      "auth": {
+        "method": "key",
+        "name": "x-api-key"
+      },
+      "server": "https://extractvibe.com"
+    },
+    "params": {
+      "expanded": "closed"
+    },
+    "examples": {
+      "languages": ["curl", "javascript", "python"],
+      "defaults": "required",
+      "prefill": true
+    }
+  },
+  "navigation": {
+    "anchors": [
+      { "name": "Dashboard", "url": "https://extractvibe.com/dashboard", "icon": "layout-dashboard" },
+      { "name": "GitHub", "url": "https://github.com/seangeng/extractvibe", "icon": "github" },
+      { "name": "Support", "url": "https://rogeriq.com/f/form_2i1h8hmd9ffrpvx0", "icon": "life-buoy" }
+    ],
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "icon": "book-open",
+        "landing": "index",
+        "pages": [
+          {
+            "group": "Getting started",
+            "pages": ["index", "authentication", "rate-limits-and-billing"]
+          },
+          {
+            "group": "Tooling",
+            "pages": ["mcp", "changelog"]
+          }
+        ]
+      },
+      {
+        "tab": "API Reference",
+        "icon": "code-xml",
+        "landing": "endpoints/extract",
+        "pages": [
+          {
+            "group": "Endpoints",
+            "pages": [
+              "endpoints/extract",
+              "endpoints/brand-and-design-md",
+              "endpoints/exports",
+              "endpoints/keys-and-account"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "navbar": {
+    "links": [
+      { "label": "Pricing", "href": "https://extractvibe.com/pricing" },
+      { "label": "GitHub", "href": "https://github.com/seangeng/extractvibe", "icon": "github" },
+      { "label": "Support", "href": "https://rogeriq.com/f/form_2i1h8hmd9ffrpvx0" }
+    ],
+    "primary": {
+      "type": "button",
+      "label": "Open Dashboard",
+      "href": "https://extractvibe.com/dashboard"
+    }
+  },
+  "footer": {
+    "text": "(c) 2026 ExtractVibe",
+    "socials": {
+      "github": "https://github.com/seangeng/extractvibe"
+    },
+    "links": [
+      {
+        "header": "Product",
+        "items": [
+          { "label": "Home", "href": "https://extractvibe.com" },
+          { "label": "Dashboard", "href": "https://extractvibe.com/dashboard" },
+          { "label": "Pricing", "href": "https://extractvibe.com/pricing" },
+          { "label": "DESIGN.md", "href": "https://extractvibe.com/design-md" }
+        ]
+      },
+      {
+        "header": "Developers",
+        "items": [
+          { "label": "Quickstart", "href": "/index" },
+          { "label": "API Reference", "href": "/endpoints/extract" },
+          { "label": "MCP Server", "href": "/mcp" },
+          { "label": "OpenAPI Spec", "href": "https://extractvibe.com/api/openapi.json" }
+        ]
+      },
+      {
+        "header": "Support",
+        "items": [
+          { "label": "Contact Support", "href": "https://rogeriq.com/f/form_2i1h8hmd9ffrpvx0" },
+          { "label": "Rate Limits & Errors", "href": "/rate-limits-and-billing" },
+          { "label": "Changelog", "href": "/changelog" }
+        ]
+      }
+    ]
+  },
+  "integrations": {
+    "rogeriq": {
+      "enabled": true,
+      "projectId": "prj_f2560rmkwdzqzqce",
+      "position": "bottom-right",
+      "theme": "auto",
+      "pageContext": true
+    }
+  }
+}

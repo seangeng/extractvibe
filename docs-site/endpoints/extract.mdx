@@ -1,0 +1,135 @@
+---
+title: Extraction endpoints
+description: Start brand extractions, poll workflow status, stream real-time WebSocket progress, read results, and inspect history.
+openapi: "POST /api/extract"
+icon: sparkles
+---
+
+## Start an extraction
+
+<Endpoint
+  title="Start extraction"
+  method="POST"
+  path="/api/extract"
+  auth="Optional (x-api-key or session)"
+  rateLimit="Anon: 3/day | Free: 20/min | Starter: 60/min | Pro: 120/min"
+>
+Queues a brand extraction workflow for a public URL. Authenticated calls deduct 1 credit.
+</Endpoint>
+
+<ParamField name="url" type="string" required location="body">
+Public URL to analyze (max 2048 characters). Bare domains such as `stripe.com` are normalized to `https://stripe.com`. Private IPs, link-local addresses, `localhost`, and `.local` hostnames return `400`.
+</ParamField>
+
+<RequestExample title="Start extraction">
+```bash
+curl -X POST "https://extractvibe.com/api/extract" \
+  -H "Content-Type: application/json" \
+  -H "x-api-key: $EXTRACTVIBE_API_KEY" \
+  -d '{"url": "https://linear.app"}'
+```
+</RequestExample>
+
+<ResponseExample title="Accepted" statusCode="202">
+```json
+{
+  "jobId": "6f9d2a1b-4c8e-4e52-9c71-2a3b4c5d6e7f",
+  "domain": "linear.app"
+}
+```
+</ResponseExample>
+
+If you already have a `queued` or `running` extraction for the same domain, the API returns `409 Conflict` with the active `jobId` instead of charging another credit.
+
+## Poll job status
+
+<Endpoint
+  title="Poll status"
+  method="GET"
+  path="/api/extract/{jobId}"
+  auth="Optional"
+  rateLimit="Read tier limit"
+>
+Returns the Cloudflare Workflow status alongside D1 quality and error metadata.
+</Endpoint>
+
+```bash
+curl "https://extractvibe.com/api/extract/6f9d2a1b-4c8e-4e52-9c71-2a3b4c5d6e7f"
+```
+
+```json
+{
+  "jobId": "6f9d2a1b-4c8e-4e52-9c71-2a3b4c5d6e7f",
+  "status": {
+    "status": "complete",
+    "error": null,
+    "output": {}
+  },
+  "dbStatus": "complete",
+  "qualityScore": 91,
+  "errorMessage": null
+}
+```
+
+Check both `status.status` and `dbStatus`. A workflow can finish while the quality gate flags a low-quality scrape in `dbStatus` and `errorMessage`.
+
+## Stream live progress (WebSocket)
+
+Connect to `wss://extractvibe.com/api/ws/{jobId}` with `Upgrade: websocket`. The route forwards the upgrade to the `JobProgressDO` Durable Object for that `jobId`. Plain HTTP requests without the `Upgrade: websocket` header return `426`.
+
+```javascript
+const ws = new WebSocket(`wss://extractvibe.com/api/ws/${jobId}`);
+ws.onmessage = (event) => {
+  console.log("Progress:", JSON.parse(event.data));
+};
+```
+
+## Get extraction result
+
+<Endpoint
+  title="Get result"
+  method="GET"
+  path="/api/extract/{jobId}/result"
+  auth="Optional"
+  rateLimit="Read tier limit"
+>
+Returns the complete v1 BrandKit JSON from KV once the job finishes. Returns `404` while still processing.
+</Endpoint>
+
+```bash
+curl "https://extractvibe.com/api/extract/6f9d2a1b-4c8e-4e52-9c71-2a3b4c5d6e7f/result"
+```
+
+Top-level keys in the v1 `BrandKit` object:
+
+- `meta`: `url`, `domain`, `extractedAt`, `schemaVersion`, `durationMs`, `extractionDepth`
+- `identity`: `brandName`, `tagline`, `description`, `archetypes`
+- `logos`: extracted logo variants (`type`, `url`, `originalUrl`, `format`, `variant`, `dimensions`, `confidence`, `source`)
+- `colors`: `lightMode`, `darkMode`, `semantic` (`success`, `warning`, `error`, `info`), `rawPalette`
+- `typography`: `families`, `scale` (`h1` through `h6`, `body`, `small`, `caption`), `conventions`
+- `spacing`: `baseUnit`, `borderRadius`, `containerMaxWidth`, `grid`
+- `buttons`: `styles` array (`primary`, `secondary`, `outline`, `ghost`, `text`)
+- `effects`: `shadows`, `gradients`
+- `voice`: `toneSpectrum`, `copywritingStyle`, `contentPatterns`, `sampleCopy`
+- `rules`: `dos`, `donts`, `source` (`inferred`, `official`, `merged`)
+- `vibe`: `summary`, `tags`, `visualEnergy`, `designEra`, `comparableBrands`, `emotionalTone`, `targetAudienceInferred`, `confidence`
+- `officialGuidelines`, `assets`, `designAssets`, `ogImage`
+
+## List extraction history
+
+<Endpoint
+  title="Extraction history"
+  method="GET"
+  path="/api/extract/history"
+  auth="Required (x-api-key or session)"
+  rateLimit="Read tier limit"
+>
+Returns up to 50 recent extractions for the authenticated user, ordered newest first.
+</Endpoint>
+
+```bash
+curl "https://extractvibe.com/api/extract/history" \
+  -H "x-api-key: $EXTRACTVIBE_API_KEY"
+```
+
+Each entry includes `id`, `domain`, `url`, `status`, `durationMs`, `qualityScore`, `errorMessage`, `designMdLintStatus`, `designMdLintErrorCount`, `designMdLintWarningCount`, `createdAt`, and `completedAt`.

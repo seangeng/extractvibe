@@ -1,0 +1,27 @@
+---
+title: Changelog
+description: Recent API, pipeline, and tooling releases for ExtractVibe.
+icon: history
+---
+
+<Update label="2026-06" description="Pipeline & provider routing">
+  - Routed brand voice, vibe synthesis, and `DESIGN.md` generation through the B3IQ network gateway (`b3iq.org/v1/api`) with dual-provider fallback.
+  - Reduced workflow extraction latency by 32% via parallelized pipeline stages.
+  - Added public `GET /api/brand/{domain}/design.md`, `GET /api/brand/{domain}/design.md/lint`, and `design-md` export format on `GET /api/extract/{jobId}/export/design-md`.
+</Update>
+
+<Update label="2026-03-18" description="v0.3.0">
+  - Launched pricing tiers (Free 500/mo, Starter $19/mo, Pro $49/mo) and public brand pages.
+  - Added AI agent self-provisioning via `POST /api/agent/bootstrap` (25 free credits, 30-day claim link) and `POST /api/claim/{token}`.
+  - Published `extractvibe-mcp` with 7 MCP tools and the `extractvibe` CLI.
+</Update>
+
+<Update label="2026-03-17" description="v0.2.0">
+  - Added per-tier rate limiting middleware with `X-RateLimit-*` and `Retry-After` headers.
+  - Enabled 3 free anonymous extractions per day by IP.
+  - Added real-time WebSocket progress streaming at `GET /api/ws/{jobId}` via `JobProgressDO`.
+</Update>
+
+<Update label="2026-03-16" description="v0.1.0">
+  - Initial Cloudflare Workers release with Hono API, Better Auth, D1 storage, Cloudflare Workflows extraction pipeline, and OpenAPI 3.1.0 spec at `/api/openapi.json`.
+</Update>

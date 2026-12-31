@@ -1,0 +1,86 @@
+---
+title: Quickstart
+description: Extract a structured brand kit (colors, typography, logos, voice, rules, and DESIGN.md) from any public URL in under a minute.
+icon: rocket
+---
+
+ExtractVibe turns any public website into a structured brand kit. You submit a URL, the Cloudflare Workflow renders the page and runs visual and voice analysis, and you read back JSON, CSS custom properties, Tailwind v4 `@theme` blocks, W3C Design Tokens, or a `DESIGN.md` file.
+
+## One-line extraction
+
+Start an extraction with `POST /api/extract`:
+
+```bash
+curl -X POST "https://extractvibe.com/api/extract" \
+  -H "Content-Type: application/json" \
+  -H "x-api-key: $EXTRACTVIBE_API_KEY" \
+  -d '{"url": "https://stripe.com"}'
+```
+
+Or run the full start, poll, and fetch flow in JavaScript:
+
+```javascript
+const headers = {
+  "Content-Type": "application/json",
+  "x-api-key": process.env.EXTRACTVIBE_API_KEY,
+};
+
+const start = await fetch("https://extractvibe.com/api/extract", {
+  method: "POST",
+  headers,
+  body: JSON.stringify({ url: "https://stripe.com" }),
+}).then((r) => r.json());
+
+let done = false;
+while (!done) {
+  await new Promise((r) => setTimeout(r, 3000));
+  const poll = await fetch(
+    `https://extractvibe.com/api/extract/${start.jobId}`,
+    { headers }
+  ).then((r) => r.json());
+  if (poll.status?.status === "complete" || poll.dbStatus === "complete") {
+    done = true;
+  } else if (poll.status?.status === "errored" || poll.dbStatus === "failed") {
+    throw new Error(poll.errorMessage || "Extraction failed");
+  }
+}
+
+const brandKit = await fetch(
+  `https://extractvibe.com/api/extract/${start.jobId}/result`,
+  { headers }
+).then((r) => r.json());
+console.log(brandKit.colors.lightMode, brandKit.typography.families);
+```
+
+If you only want a brand that has already been extracted, skip the workflow and read directly by domain:
+
+```bash
+curl "https://extractvibe.com/api/brand/stripe.com"
+curl "https://extractvibe.com/api/brand/stripe.com/design.md" -o DESIGN.md
+```
+
+## How the API works
+
+All requests hit `https://extractvibe.com`. Extractions run asynchronously on Cloudflare Workflows and write results to KV and D1:
+
+1. `POST /api/extract` validates the URL, checks rate limits and credits, deduplicates in-flight jobs for the same user and domain, and returns `202 Accepted` with `{ jobId, domain }`.
+2. Poll `GET /api/extract/{jobId}` every 2 to 3 seconds, or connect over WebSocket to `wss://extractvibe.com/api/ws/{jobId}` for stage events from `JobProgressDO`.
+3. Fetch the completed v1 brand kit from `GET /api/extract/{jobId}/result` or `GET /api/brand/{domain}`.
+4. Download formatted artifacts (`json`, `css`, `tailwind`, `markdown`, `tokens`, or `design-md`) from `GET /api/extract/{jobId}/export/{format}`.
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Authentication" icon="key" href="/authentication">
+    API keys (`ev_` prefix), session cookies, and zero-signup agent bootstrap.
+  </Card>
+  <Card title="Extraction endpoints" icon="sparkles" href="/endpoints/extract">
+    Start jobs, poll status, stream WebSockets, and list history.
+  </Card>
+  <Card title="Brand & DESIGN.md" icon="file-text" href="/endpoints/brand-and-design-md">
+    Cached brand lookups, public DESIGN.md files, linting, and R2 assets.
+  </Card>
+  <Card title="MCP server & CLI" icon="terminal" href="/mcp">
+    Connect ExtractVibe directly to Claude Desktop, Cursor, or Claude Code.
+  </Card>
+</CardGroup>
