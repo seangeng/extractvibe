@@ -11,6 +11,7 @@ import type { VibeSynthesisOutput } from "../lib/extractor/synthesize-vibe";
 import type { BrandKitDiscoveryOutput } from "../lib/extractor/discover-brand-kit";
 import { log, startTimer } from "../lib/logger";
 import { llmConfigFromEnv } from "../lib/ai";
+import { DIRECTORY_CACHE_KEY } from "../lib/brand-directory";
 
 interface ExtractBrandParams {
   url: string;
@@ -317,6 +318,7 @@ export class ExtractBrandWorkflow extends WorkflowEntrypoint<
             await Promise.all([
               this.env.CACHE.put(`brand:${domain}`, resultJson, { expirationTtl: cacheTtl }),
               this.env.CACHE.put(`brand:${domain}:meta`, JSON.stringify({ extractedAt: Date.now(), jobId }), { expirationTtl: cacheTtl }),
+              this.env.CACHE.delete(DIRECTORY_CACHE_KEY).catch(() => {}),
             ]);
           }
 

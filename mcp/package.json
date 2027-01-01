@@ -1,5 +1,6 @@
 {
   "name": "extractvibe-mcp",
+  "mcpName": "com.extractvibe/mcp",
   "version": "0.1.0",
   "description": "MCP server for ExtractVibe — extract brand kits from any website",
   "type": "module",

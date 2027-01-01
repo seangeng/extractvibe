@@ -5,7 +5,7 @@ import { createRequestHandler } from "react-router";
 import type { Env } from "../server/env";
 import { createAuth } from "../server/lib/auth";
 import { apiRouter } from "../server/api";
-import { isIndexableSitemapDomain } from "../server/lib/sitemap-filter";
+import { listSitemapBrandDomains } from "../server/lib/brand-directory";
 import {
   getQuickstartMd,
   getAuthenticationMd,
@@ -209,18 +209,8 @@ app.get("/sitemap.xml", async (c) => {
     { loc: "/design-md", changefreq: "monthly", priority: "0.9" },
   ];
 
-  // Dynamic brand pages — get all unique indexable domains with completed extractions
-  let brandDomains: string[] = [];
-  try {
-    const result = await c.env.DB.prepare(
-      `SELECT DISTINCT domain FROM extraction WHERE status = 'complete' ORDER BY domain ASC LIMIT 500`
-    ).all();
-    brandDomains = (result.results || [])
-      .map((r) => (r as { domain: string }).domain)
-      .filter(isIndexableSitemapDomain);
-  } catch {
-    // Non-fatal — serve static sitemap on error
-  }
+  // Dynamic brand pages: get all unique indexable domains with completed extractions
+  const brandDomains = await listSitemapBrandDomains(c.env);
 
   const urls = [
     ...staticPages.map(p => `  <url>
