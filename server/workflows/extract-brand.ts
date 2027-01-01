@@ -10,6 +10,7 @@ import type { VoiceAnalysisOutput } from "../lib/extractor/analyze-voice";
 import type { VibeSynthesisOutput } from "../lib/extractor/synthesize-vibe";
 import type { BrandKitDiscoveryOutput } from "../lib/extractor/discover-brand-kit";
 import { log, startTimer } from "../lib/logger";
+import { llmConfigFromEnv } from "../lib/ai";
 
 interface ExtractBrandParams {
   url: string;
@@ -96,10 +97,8 @@ export class ExtractBrandWorkflow extends WorkflowEntrypoint<
           const fetchData = await this.env.CACHE.get(`${kvKey}:fetch`, "json") as Record<string, unknown> | null;
           if (!fetchData) throw new Error("Fetch result not found in KV");
 
-          // Every extraction stage shares the same OpenRouter credential.
-          const llmConfig = {
-            openRouterApiKey: this.env.OPENROUTER_API_KEY,
-          };
+          // Every extraction stage shares the same LLM router / OpenRouter config.
+          const llmConfig = llmConfigFromEnv(this.env);
 
           // ---- Tier 1: parseVisual + analyzeVoice (parallel) ----
           const fd = fetchData as Record<string, unknown>;

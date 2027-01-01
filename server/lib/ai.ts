@@ -12,31 +12,70 @@ interface CompletionOptions {
   /** Request timeout in ms. Default 45s. CF Workflow step timeouts have
    * proven not to enforce in practice — this is the user-space fallback. */
   timeoutMs?: number;
+  /** Optional override for the chat completions endpoint URL. */
+  endpoint?: string;
 }
 
 export interface LlmConfig {
   openRouterApiKey?: string;
+  llmBaseUrl?: string;
+  llmApiKey?: string;
 }
 
-/** Every extractor uses OpenRouter; legacy provider vars cannot route to B3IQ. */
+export function llmConfigFromEnv(env: {
+  OPENROUTER_API_KEY?: string;
+  LLM_BASE_URL?: string;
+  LLM_API_KEY?: string;
+}): LlmConfig {
+  return {
+    openRouterApiKey: env.OPENROUTER_API_KEY,
+    llmBaseUrl: env.LLM_BASE_URL,
+    llmApiKey: env.LLM_API_KEY,
+  };
+}
+
+const DEFAULT_LLM_BASE_URL = "https://openrouter.ai/api/v1";
+
+export function resolveLlmConfig(config: LlmConfig): {
+  baseUrl: string;
+  chatCompletionsUrl: string;
+  apiKey: string;
+} {
+  const baseUrl = (config.llmBaseUrl || DEFAULT_LLM_BASE_URL).replace(/\/+$/, "");
+  const apiKey =
+    config.llmBaseUrl && config.llmApiKey
+      ? config.llmApiKey
+      : (config.openRouterApiKey ?? "");
+  return {
+    baseUrl,
+    chatCompletionsUrl: `${baseUrl}/chat/completions`,
+    apiKey,
+  };
+}
+
+/** Route completions through LLM_BASE_URL when configured, otherwise OpenRouter. */
 export async function aiCompletion(
   config: LlmConfig,
   messages: CompletionMessage[],
   options: CompletionOptions = {}
 ): Promise<string> {
-  return openRouterCompletion(config.openRouterApiKey ?? "", messages, options);
+  const { chatCompletionsUrl, apiKey } = resolveLlmConfig(config);
+  return openRouterCompletion(apiKey, messages, {
+    ...options,
+    endpoint: options.endpoint ?? chatCompletionsUrl,
+  });
 }
 
 // ---------------------------------------------------------------------------
-// OpenRouter
+// OpenRouter / OpenAI-compatible router
 // ---------------------------------------------------------------------------
 
-const OPENROUTER_ENDPOINT = "https://openrouter.ai/api/v1/chat/completions";
+const OPENROUTER_ENDPOINT = `${DEFAULT_LLM_BASE_URL}/chat/completions`;
 const DEFAULT_OPENROUTER_MODEL = "google/gemini-2.5-flash";
 
 /**
- * Call the OpenRouter chat completions API and return the text content of the
- * first choice.
+ * Call the OpenRouter / LLM router chat completions API and return the text
+ * content of the first choice.
  */
 export async function openRouterCompletion(
   apiKey: string,
@@ -48,17 +87,18 @@ export async function openRouterCompletion(
     maxTokens = 4096,
     temperature = 0.3,
     timeoutMs = 45_000,
+    endpoint = OPENROUTER_ENDPOINT,
   } = options;
 
   if (!apiKey.trim()) throw new Error("OPENROUTER_API_KEY is not configured");
 
-  const response = await fetch(OPENROUTER_ENDPOINT, {
+  const response = await fetch(endpoint, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${apiKey}`,
       "Content-Type": "application/json",
       "HTTP-Referer": "https://extractvibe.com",
-      "X-Title": "ExtractVibe",
+      "X-Title": "extractvibe",
     },
     body: JSON.stringify({
       model,
