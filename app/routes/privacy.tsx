@@ -22,7 +22,7 @@ export default function PrivacyPage() {
             Privacy Policy
           </h1>
           <p className="mt-3 text-sm text-[hsl(var(--muted-foreground))]">
-            Last updated: December 30, 2026
+            Last updated: January 1, 2027
           </p>
 
           <div className="mt-12 space-y-10 text-sm leading-relaxed text-[hsl(var(--muted-foreground))] sm:text-base">
@@ -34,6 +34,21 @@ export default function PrivacyPage() {
                 When you create an account or use ExtractVibe, we store your account email,
                 API keys, submitted website URLs, extracted brand kit outputs, and usage
                 counters needed to run extraction jobs and enforce quotas.
+              </p>
+              <p>
+                To find abuse, FingerprintIQ recognizes your browser from its properties and keeps
+                an ID in it for up to 400 days, except in the EU, the UK and other places where you
+                must agree first.
+              </p>
+              <p>
+                We also count visits to this site and our docs: the page, the website or campaign
+                you came from, your country, whether you use a phone or a computer, how long you
+                stay, whether you use the page, and a few actions, such as copying a brand kit. Some
+                actions include the website you enter or what you search for in the brand directory.
+                The counter is part of FingerprintIQ. It saves no IP address and sets no cookie and
+                no ID. It only notes in your browser, until you close the tab, that your visit was
+                counted. It counts nothing when your browser sends Do Not Track or Global Privacy
+                Control.
               </p>
             </section>
 
@@ -63,7 +78,8 @@ export default function PrivacyPage() {
                 </li>
                 <li>
                   <strong className="text-[hsl(var(--foreground))]">FingerprintIQ</strong> for
-                  device intelligence and automated-abuse protection on sign-up and API routes.
+                  device intelligence and automated-abuse protection on sign-up and API routes, and
+                  for counting visits.
                 </li>
                 <li>
                   <strong className="text-[hsl(var(--foreground))]">RogerIQ</strong> for
