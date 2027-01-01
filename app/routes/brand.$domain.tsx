@@ -7,7 +7,15 @@ import { cn } from "~/lib/utils";
 import { CodeBlock } from "~/components/docs/code-block";
 import { MarketingFooter } from "~/components/marketing-layout";
 import { trackSiteEvent } from "~/lib/analytics";
-import { getRelatedBrands } from "~/lib/curated-brands";
+import { isIndexableSitemapDomain } from "../../server/lib/sitemap-filter";
+import {
+  buildBrandBreadcrumbJsonLd,
+  buildBrandDatasetJsonLd,
+  buildBrandSoftwareAppJsonLd,
+  getDeterministicRelatedBrands,
+  listDirectoryBrands,
+  normalizeDirectoryDomain,
+} from "../../server/lib/brand-directory";
 import type { Route } from "./+types/brand.$domain";
 import type { Env } from "../../server/env";
 import type {
@@ -42,7 +50,7 @@ type CloudflareLoaderContext = {
 };
 
 export async function loader({ params, context, request }: Route.LoaderArgs) {
-  const domain = params.domain!;
+  const domain = normalizeDirectoryDomain(params.domain!);
   const cloudflare = context.cloudflare as CloudflareLoaderContext;
   const env = cloudflare.env;
 
@@ -51,38 +59,63 @@ export async function loader({ params, context, request }: Route.LoaderArgs) {
     throw new Response("Not found", { status: 404 });
   }
 
-  // Check for cached brand kit with metadata and optional DESIGN.md artifact.
-  const [cached, metaJson, designMd] = await Promise.all([
+  const indexable = isIndexableSitemapDomain(domain);
+
+  // Check for cached brand kit with metadata, optional DESIGN.md artifact, and indexed directory.
+  const [cached, metaJson, designMd, allBrands] = await Promise.all([
     env.CACHE.get(`brand:${domain}`, "json"),
     env.CACHE.get(`brand:${domain}:meta`, "json"),
     env.CACHE.get(`design-md:${domain}`, "text"),
+    listDirectoryBrands(env),
   ]);
 
   const meta = metaJson as { extractedAt: number; jobId: string } | null;
+  const totalIndexedBrands = allBrands.length;
 
   if (cached) {
+    const kit = cached as ExtractVibeBrandKit;
     // Stale-while-revalidate: serve cached data, trigger background re-extract if stale
     const age = meta?.extractedAt ? (Date.now() - meta.extractedAt) / 1000 : Infinity;
     if (age > STALE_AFTER) {
       const ctx = cloudflare.ctx;
       ctx.waitUntil(triggerExtraction(env, domain));
     }
+    const relatedBrands = getDeterministicRelatedBrands(domain, allBrands, {
+      count: 8,
+      comparableNames: kit.vibe?.comparableBrands,
+    });
     return {
-      kit: cached as ExtractVibeBrandKit,
+      kit,
       domain,
       status: "ready" as const,
       jobId: null,
       designMd: designMd || null,
+      relatedBrands,
+      totalIndexedBrands,
+      indexable,
     };
   }
 
-  // No cache — check if there's already an extraction in progress
+  const relatedBrands = getDeterministicRelatedBrands(domain, allBrands, {
+    count: 8,
+  });
+
+  // No cache: check if there's already an extraction in progress
   const existing = await env.DB.prepare(
     `SELECT id, status FROM extraction WHERE domain = ? AND status IN ('queued', 'running') ORDER BY "createdAt" DESC LIMIT 1`
   ).bind(domain).first<{ id: string; status: string }>();
 
   if (existing) {
-    return { kit: null, domain, status: "extracting" as const, jobId: existing.id, designMd: null };
+    return {
+      kit: null,
+      domain,
+      status: "extracting" as const,
+      jobId: existing.id,
+      designMd: null,
+      relatedBrands,
+      totalIndexedBrands,
+      indexable,
+    };
   }
 
   // ── Rate limits before auto-starting ──
@@ -93,7 +126,16 @@ export async function loader({ params, context, request }: Route.LoaderArgs) {
   ).bind(domain).first<{ cnt: number }>();
 
   if (domainCount && domainCount.cnt >= 3) {
-    return { kit: null, domain, status: "rate_limited" as const, jobId: null, designMd: null };
+    return {
+      kit: null,
+      domain,
+      status: "rate_limited" as const,
+      jobId: null,
+      designMd: null,
+      relatedBrands,
+      totalIndexedBrands,
+      indexable,
+    };
   }
 
   // 2. Per-IP: max 5 per day (prevent one visitor from triggering many domains)
@@ -103,7 +145,16 @@ export async function loader({ params, context, request }: Route.LoaderArgs) {
   const ipCount = ipCountRaw ? parseInt(ipCountRaw, 10) : 0;
 
   if (ipCount >= MAX_PUBLIC_EXTRACTIONS_PER_IP) {
-    return { kit: null, domain, status: "rate_limited" as const, jobId: null, designMd: null };
+    return {
+      kit: null,
+      domain,
+      status: "rate_limited" as const,
+      jobId: null,
+      designMd: null,
+      relatedBrands,
+      totalIndexedBrands,
+      indexable,
+    };
   }
 
   // 3. Global hourly budget (prevent mass abuse across all domains)
@@ -112,10 +163,19 @@ export async function loader({ params, context, request }: Route.LoaderArgs) {
   const globalCount = globalCountRaw ? parseInt(globalCountRaw, 10) : 0;
 
   if (globalCount >= MAX_PUBLIC_EXTRACTIONS_PER_HOUR) {
-    return { kit: null, domain, status: "rate_limited" as const, jobId: null, designMd: null };
+    return {
+      kit: null,
+      domain,
+      status: "rate_limited" as const,
+      jobId: null,
+      designMd: null,
+      relatedBrands,
+      totalIndexedBrands,
+      indexable,
+    };
   }
 
-  // All checks passed — start extraction and increment counters
+  // All checks passed: start extraction and increment counters
   const jobId = crypto.randomUUID();
   await env.DB.prepare(
     `INSERT INTO extraction (id, "userId", domain, url, status, "schemaVersion", "createdAt")
@@ -134,7 +194,16 @@ export async function loader({ params, context, request }: Route.LoaderArgs) {
     env.CACHE.put(globalKey, String(globalCount + 1), { expirationTtl: 3600 }),
   ]));
 
-  return { kit: null, domain, status: "extracting" as const, jobId, designMd: null };
+  return {
+    kit: null,
+    domain,
+    status: "extracting" as const,
+    jobId,
+    designMd: null,
+    relatedBrands,
+    totalIndexedBrands,
+    indexable,
+  };
 }
 
 /** Block private IPs, localhost, and obviously invalid domains */
@@ -191,27 +260,54 @@ async function triggerExtraction(env: Env, domain: string): Promise<void> {
 // AI agents and crawlers can discover them directly from the brand page.
 
 export function meta({ data }: Route.MetaArgs) {
-  if (!data) return [{ title: "Brand Not Found — ExtractVibe" }];
-  const { domain, kit } = data;
+  if (!data) return [{ title: "Brand Not Found | ExtractVibe" }];
+  const { domain, kit, indexable } = data;
+  const robotsTag = indexable
+    ? []
+    : [{ name: "robots", content: "noindex, nofollow" }];
+
   if (!kit) {
     return [
-      { title: `${domain} Brand Kit — ExtractVibe` },
+      { title: `${domain} Design System & Brand Kit | ExtractVibe` },
       {
         name: "description",
-        content: `Extract the brand kit for ${domain}: colors, typography, tone of voice, and more. Powered by ExtractVibe.`,
+        content: `Extract the brand kit and design system for ${domain}: colors, typography, brand guidelines, Tailwind v4 theme, and DESIGN.md.`,
       },
+      {
+        tagName: "link",
+        rel: "canonical",
+        href: `https://extractvibe.com/brand/${domain}`,
+      },
+      ...robotsTag,
     ];
   }
+
+  const brandName = cleanBrandName(kit.identity?.brandName);
+  const displayLabel =
+    brandName && brandName !== "Unknown Brand" && brandName.toLowerCase() !== domain
+      ? `${brandName} (${domain})`
+      : domain;
+
   return [
-    { title: `${domain} Brand Kit — Colors, Fonts, Voice | ExtractVibe` },
+    {
+      title: `${displayLabel} Design System, Colors & Brand Guidelines | ExtractVibe`,
+    },
     {
       name: "description",
-      content: `Comprehensive brand kit for ${domain}: colors, typography, tone of voice, brand rules, and more. Extracted by ExtractVibe.`,
+      content: `Inspect the ${displayLabel} design system and brand kit: live hex colors, typography scale, brand voice, Tailwind v4 theme, CSS variables, W3C tokens, and DESIGN.md.`,
     },
-    { property: "og:title", content: `${domain} Brand Kit — ExtractVibe` },
+    {
+      property: "og:title",
+      content: `${displayLabel} Design System & Brand Kit | ExtractVibe`,
+    },
     {
       property: "og:description",
-      content: `Colors, fonts, voice, and vibe for ${domain}`,
+      content: `Colors, typography, voice, and exportable design tokens for ${domain}.`,
+    },
+    {
+      tagName: "link",
+      rel: "canonical",
+      href: `https://extractvibe.com/brand/${domain}`,
     },
     {
       tagName: "link",
@@ -227,6 +323,7 @@ export function meta({ data }: Route.MetaArgs) {
       href: `https://extractvibe.com/api/brand/${domain}`,
       title: "Brand kit JSON",
     },
+    ...robotsTag,
   ];
 }
 
@@ -1190,7 +1287,16 @@ function highlightJsonString(code: string): string {
 export default function PublicBrandPage({
   loaderData,
 }: Route.ComponentProps) {
-  const { kit, domain, status, jobId, designMd } = loaderData;
+  const {
+    kit,
+    domain,
+    status,
+    jobId,
+    designMd,
+    relatedBrands,
+    totalIndexedBrands,
+    indexable,
+  } = loaderData;
   const revalidator = useRevalidator();
   const [viewMode, setViewMode] = useState<ViewMode>("visual");
 
@@ -1257,7 +1363,7 @@ export default function PublicBrandPage({
                 Extracting {domain}
               </h1>
               <p className="mx-auto mt-4 max-w-md text-sm leading-relaxed text-[hsl(var(--muted-foreground))]">
-                Analyzing colors, typography, voice, and more. This usually takes 30–60 seconds.
+                Analyzing colors, typography, voice, and more. This usually takes 30 to 60 seconds.
               </p>
               <div className="mx-auto mt-10 h-1 w-48 overflow-hidden rounded-full bg-[hsl(var(--border))]">
                 <div className="h-full w-1/3 animate-[shimmer_1.5s_ease-in-out_infinite] rounded-full bg-[hsl(var(--foreground))]/20" />
@@ -1284,6 +1390,15 @@ export default function PublicBrandPage({
               </p>
             </>
           )}
+          <div className="mt-8">
+            <Link
+              to="/brands"
+              className="inline-flex min-h-[44px] items-center gap-1.5 text-sm font-medium text-[hsl(var(--foreground))] underline-offset-4 hover:underline"
+            >
+              Browse all {totalIndexedBrands.toLocaleString()} indexed brand kits
+              <ArrowUpRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
         </div>
 
         <MarketingFooter />
@@ -1294,6 +1409,13 @@ export default function PublicBrandPage({
   const { identity, colors, typography, voice, rules, vibe } = kit;
 
   const brandName = cleanBrandName(identity?.brandName);
+  const softwareAppJsonLd = buildBrandSoftwareAppJsonLd();
+  const datasetJsonLd = indexable
+    ? buildBrandDatasetJsonLd(domain, kit, brandName)
+    : null;
+  const breadcrumbJsonLd = indexable
+    ? buildBrandBreadcrumbJsonLd(domain, brandName)
+    : null;
 
   const lightColors = getAllColors(colors?.lightMode);
   const darkColors = getAllColors(colors?.darkMode);
@@ -1316,6 +1438,22 @@ export default function PublicBrandPage({
 
   return (
     <div className={cn("min-h-screen", viewMode === "json" ? "bg-neutral-950" : "bg-[hsl(var(--background))]")}>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(softwareAppJsonLd) }}
+      />
+      {datasetJsonLd && (
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(datasetJsonLd) }}
+        />
+      )}
+      {breadcrumbJsonLd && (
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbJsonLd) }}
+        />
+      )}
       {/* ─── Header ───────────────────────────────────────────────────── */}
       <nav className={cn(
         "sticky top-0 z-50 border-b backdrop-blur-md",
@@ -1356,6 +1494,23 @@ export default function PublicBrandPage({
         )}
 
         <div className="relative z-10 mx-auto max-w-4xl px-4 sm:px-6 pb-16 pt-12 md:pb-20 md:pt-16">
+          {/* Directory breadcrumb hub link */}
+          <nav
+            aria-label="Breadcrumb"
+            className="mb-6 flex items-center gap-2 text-xs text-[hsl(var(--muted-foreground))]"
+          >
+            <Link
+              to="/brands"
+              className="inline-flex min-h-[44px] items-center underline-offset-4 hover:text-[hsl(var(--foreground))] hover:underline sm:min-h-0"
+            >
+              Brand directory
+            </Link>
+            <span aria-hidden="true">/</span>
+            <span className="truncate font-mono text-[hsl(var(--foreground))]">
+              {domain}
+            </span>
+          </nav>
+
           {/* Logo on checkerboard */}
           {kit.logos && kit.logos.length > 0 && kit.logos[0].url && (
             <div className="mb-6 inline-flex items-center justify-center rounded-lg bg-checkerboard p-3">
@@ -1788,10 +1943,10 @@ export default function PublicBrandPage({
         <hr className="border-[hsl(var(--border))]" />
         <DeveloperAccess domain={domain} />
 
-        {/* ─── Related Brand Kits (internal link graph) ───────────────── */}
+        {/* ─── Related Brand Kits (deterministic internal link graph) ──── */}
         <hr className="border-[hsl(var(--border))]" />
         <section className="mx-auto max-w-4xl px-4 py-14 sm:px-6">
-          <div className="flex items-end justify-between gap-4">
+          <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
               <p className="text-[11px] font-medium uppercase tracking-[0.2em] text-[hsl(var(--muted-foreground))]">
                 Explore more
@@ -1802,12 +1957,12 @@ export default function PublicBrandPage({
               to="/brands"
               className="inline-flex min-h-[44px] items-center gap-1 text-sm font-medium text-[hsl(var(--foreground))] underline-offset-4 hover:underline"
             >
-              All 24 brands
+              All {totalIndexedBrands.toLocaleString()} brands
               <ArrowUpRight className="h-3.5 w-3.5" />
             </Link>
           </div>
           <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-4">
-            {getRelatedBrands(domain, 4).map((related) => (
+            {relatedBrands.map((related) => (
               <Link
                 key={related.domain}
                 to={`/brand/${related.domain}`}
@@ -1818,11 +1973,11 @@ export default function PublicBrandPage({
                   <img
                     src={`https://img.loadlogo.com/${related.domain}`}
                     alt={`${related.name} logo`}
-                    className="h-6 w-6 rounded object-contain"
+                    className="h-6 w-6 shrink-0 rounded object-contain"
                     loading="lazy"
                   />
                   <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold group-hover:underline">
+                    <p className="truncate text-sm font-semibold underline-offset-4 group-hover:underline">
                       {related.name}
                     </p>
                     <p className="truncate font-mono text-[11px] text-[hsl(var(--muted-foreground))]">
@@ -1830,11 +1985,18 @@ export default function PublicBrandPage({
                     </p>
                   </div>
                 </div>
-                <div className="mt-3 flex h-3 overflow-hidden rounded border border-[hsl(var(--border))]">
-                  {related.colors.map((hex) => (
-                    <div key={hex} className="flex-1" style={{ backgroundColor: hex }} />
-                  ))}
-                </div>
+                {related.colors && related.colors.length > 0 ? (
+                  <div className="mt-3 flex h-3 overflow-hidden rounded border border-[hsl(var(--border))]">
+                    {related.colors.map((hex) => (
+                      <div key={hex} className="flex-1" style={{ backgroundColor: hex }} />
+                    ))}
+                  </div>
+                ) : (
+                  <div className="mt-3 flex items-center justify-between text-[11px] text-[hsl(var(--muted-foreground))]">
+                    <span className="truncate">{related.category}</span>
+                    <ArrowUpRight className="h-3 w-3 shrink-0 opacity-60 group-hover:opacity-100" />
+                  </div>
+                )}
               </Link>
             ))}
           </div>

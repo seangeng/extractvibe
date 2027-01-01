@@ -3,6 +3,17 @@ import { Miniflare } from "miniflare";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Env } from "../env";
 import { isIndexableSitemapDomain } from "../lib/sitemap-filter";
+import {
+  DIRECTORY_CACHE_KEY,
+  buildBrandBreadcrumbJsonLd,
+  buildBrandDatasetJsonLd,
+  buildBrandSoftwareAppJsonLd,
+  buildDirectoryCollectionJsonLd,
+  getDeterministicRelatedBrands,
+  listDirectoryBrands,
+  listSitemapBrandDomains,
+  paginateDirectoryBrands,
+} from "../lib/brand-directory";
 import { mockBrandKitFull } from "./fixtures/mock-brand-kit-full";
 import worker from "../../workers/app";
 
@@ -197,5 +208,136 @@ describe("POST /api/auth/delete-user", () => {
     expect(remainingUser).toBeNull();
     expect(remainingCredit).toBeNull();
     expect(deviceRecord).toEqual({ visitorId: "dev-delete-test" });
+  });
+});
+
+describe("Brand directory, pagination, deterministic graph, and JSON-LD", () => {
+  it("lists clean D1 extractions, normalizes www., and strictly excludes NSFW domains", async () => {
+    await env.CACHE.delete(DIRECTORY_CACHE_KEY);
+    await env.DB.prepare(
+      `INSERT OR IGNORE INTO "user" (id, name, email) VALUES ('u-dir', 'DirBot', 'dirbot@example.com')`
+    ).run();
+    await env.DB.prepare(
+      `INSERT OR IGNORE INTO extraction (id, "userId", domain, url, status, "schemaVersion", "qualityScore")
+       VALUES ('dir-1', 'u-dir', 'posthog.com', 'https://posthog.com', 'complete', 'v1', 82),
+              ('dir-2', 'u-dir', 'www.posthog.com', 'https://www.posthog.com', 'complete', 'v1', 90),
+              ('dir-3', 'u-dir', 'mistral.ai', 'https://mistral.ai', 'complete', 'v1', 88),
+              ('dir-4', 'u-dir', 'pornhub.com', 'https://pornhub.com', 'complete', 'v1', 70),
+              ('dir-5', 'u-dir', 'dirty.xxx', 'https://dirty.xxx', 'complete', 'v1', 75),
+              ('dir-6', 'u-dir', 'failed-site.com', 'https://failed-site.com', 'failed', 'v1', 10)`
+    ).run();
+
+    const directory = await listDirectoryBrands(env);
+    const domains = directory.map((b) => b.domain);
+
+    expect(domains).toContain("posthog.com");
+    expect(domains).toContain("mistral.ai");
+    expect(domains).toContain("vercel.com");
+    expect(domains.filter((d) => d === "posthog.com")).toHaveLength(1);
+    expect(domains).not.toContain("www.posthog.com");
+    expect(domains).not.toContain("pornhub.com");
+    expect(domains).not.toContain("dirty.xxx");
+    expect(domains).not.toContain("failed-site.com");
+
+    const sitemapDomains = await listSitemapBrandDomains(env);
+    expect(sitemapDomains).toContain("posthog.com");
+    expect(sitemapDomains).toContain("mistral.ai");
+    expect(sitemapDomains).not.toContain("pornhub.com");
+    expect(sitemapDomains).not.toContain("dirty.xxx");
+  });
+
+  it("paginates and filters by A-Z letter and category with zero orphan brands", async () => {
+    await env.CACHE.delete(DIRECTORY_CACHE_KEY);
+    const directory = await listDirectoryBrands(env);
+
+    // Every single valid brand appears across the paginated slices
+    const pageSize = 10;
+    const firstPage = paginateDirectoryBrands(directory, { page: 1, pageSize });
+    expect(firstPage.totalAll).toBe(directory.length);
+
+    const seen = new Set<string>();
+    for (let p = 1; p <= firstPage.totalPages; p++) {
+      const slice = paginateDirectoryBrands(directory, { page: p, pageSize });
+      for (const item of slice.items) {
+        seen.add(item.domain);
+      }
+    }
+    expect(seen.size).toBe(directory.length);
+
+    // Letter filter returns only matching initials
+    const vBrands = paginateDirectoryBrands(directory, { letter: "V" });
+    expect(vBrands.items.length).toBeGreaterThan(0);
+    expect(vBrands.items.every((b) => b.domain.startsWith("v"))).toBe(true);
+    expect(vBrands.items.some((b) => b.domain === "vercel.com")).toBe(true);
+
+    // Category filter returns only matching category
+    const aiBrands = paginateDirectoryBrands(directory, { category: "AI & LLMs" });
+    expect(aiBrands.items.length).toBeGreaterThan(0);
+    expect(aiBrands.items.every((b) => b.category === "AI & LLMs")).toBe(true);
+    expect(aiBrands.items.some((b) => b.domain === "mistral.ai")).toBe(true);
+  });
+
+  it("builds a deterministic 6-8 related brand graph with zero orphan nodes and zero NSFW links", async () => {
+    await env.CACHE.delete(DIRECTORY_CACHE_KEY);
+    const synthetic = Array.from({ length: 40 }, (_, i) => ({
+      domain: `brand-${String(i).padStart(2, "0")}.example.com`,
+      name: `Brand ${i}`,
+      category: "Web & SaaS" as const,
+      letter: "B",
+      featured: false,
+    }));
+    const directory = [
+      ...(await listDirectoryBrands(env)),
+      ...synthetic,
+      {
+        domain: "xnxx.com",
+        name: "Blocked",
+        category: "Web & SaaS" as const,
+        letter: "X",
+        featured: false,
+      },
+    ];
+
+    const incomingCounts = new Map<string, number>();
+    const cleanDomains = directory
+      .map((b) => b.domain)
+      .filter((d) => isIndexableSitemapDomain(d));
+
+    for (const d of cleanDomains) {
+      const firstRun = getDeterministicRelatedBrands(d, directory, { count: 8 });
+      const secondRun = getDeterministicRelatedBrands(d, directory, { count: 8 });
+
+      expect(firstRun.length).toBeGreaterThanOrEqual(6);
+      expect(firstRun.length).toBeLessThanOrEqual(8);
+      expect(firstRun.map((r) => r.domain)).toEqual(secondRun.map((r) => r.domain));
+      expect(firstRun.some((r) => r.domain === d)).toBe(false);
+      expect(firstRun.some((r) => r.domain === "xnxx.com")).toBe(false);
+
+      for (const rel of firstRun) {
+        incomingCounts.set(rel.domain, (incomingCounts.get(rel.domain) || 0) + 1);
+      }
+    }
+
+    // Every single valid brand node must have at least one incoming link (zero orphans)
+    for (const d of cleanDomains) {
+      expect(incomingCounts.get(d) || 0).toBeGreaterThanOrEqual(1);
+    }
+  });
+
+  it("produces valid Dataset, SoftwareApplication, BreadcrumbList, and CollectionPage JSON-LD with no em dashes", async () => {
+    const dataset = buildBrandDatasetJsonLd("vercel.com", mockBrandKitFull, "Vercel");
+    const appLd = buildBrandSoftwareAppJsonLd();
+    const crumb = buildBrandBreadcrumbJsonLd("vercel.com", "Vercel");
+    const directory = await listDirectoryBrands(env);
+    const collection = buildDirectoryCollectionJsonLd(directory.slice(0, 10), 1, 72, directory.length);
+
+    expect(dataset["@type"]).toBe("Dataset");
+    expect(dataset.url).toBe("https://extractvibe.com/brand/vercel.com");
+    expect(appLd["@type"]).toBe("SoftwareApplication");
+    expect(crumb["@type"]).toBe("BreadcrumbList");
+    expect(collection["@type"]).toBe("CollectionPage");
+
+    const serialized = JSON.stringify([dataset, appLd, crumb, collection]);
+    expect(serialized).not.toMatch(/[—–]/);
   });
 });
