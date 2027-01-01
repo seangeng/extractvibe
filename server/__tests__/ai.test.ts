@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { aiCompletion } from "../lib/ai";
+import { aiCompletion, llmConfigFromEnv } from "../lib/ai";
 import { analyzeVoice, type VoiceAnalysisInput } from "../lib/extractor/analyze-voice";
 import { discoverBrandKit } from "../lib/extractor/discover-brand-kit";
 import { generateDesignMd } from "../lib/extractor/generate-design-md";
@@ -29,8 +29,50 @@ describe("OpenRouter completions", () => {
     const [url, request] = fetchMock.mock.calls[0];
     expect(url).toBe("https://openrouter.ai/api/v1/chat/completions");
     expect(request.headers.Authorization).toBe("Bearer test-key");
+    expect(request.headers["X-Title"]).toBe("extractvibe");
     expect(JSON.parse(request.body)).toEqual({ model: "google/gemini-2.5-flash", messages, max_tokens: 2048, temperature: 0.2 });
     expect(request.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it("routes through LLM_BASE_URL + LLM_API_KEY when configured", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(response("Routed analysis"));
+    vi.stubGlobal("fetch", fetchMock);
+    const routedConfig = llmConfigFromEnv({
+      LLM_BASE_URL: "https://llm.workmesh.internal/v1/",
+      LLM_API_KEY: "wm-key",
+      OPENROUTER_API_KEY: "or-key",
+    });
+    expect(await aiCompletion(routedConfig, messages)).toBe("Routed analysis");
+    const [url, request] = fetchMock.mock.calls[0];
+    expect(url).toBe("https://llm.workmesh.internal/v1/chat/completions");
+    expect(request.headers.Authorization).toBe("Bearer wm-key");
+    expect(request.headers["X-Title"]).toBe("extractvibe");
+  });
+
+  it("falls back to OPENROUTER_API_KEY when LLM_BASE_URL is set without LLM_API_KEY", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(response("Fallback key analysis"));
+    vi.stubGlobal("fetch", fetchMock);
+    const routedConfig = llmConfigFromEnv({
+      LLM_BASE_URL: "https://llm.workmesh.internal/v1",
+      OPENROUTER_API_KEY: "or-key",
+    });
+    expect(await aiCompletion(routedConfig, messages)).toBe("Fallback key analysis");
+    const [url, request] = fetchMock.mock.calls[0];
+    expect(url).toBe("https://llm.workmesh.internal/v1/chat/completions");
+    expect(request.headers.Authorization).toBe("Bearer or-key");
+  });
+
+  it("keeps OpenRouter URL and key when LLM_API_KEY is set without LLM_BASE_URL", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(response("OpenRouter default"));
+    vi.stubGlobal("fetch", fetchMock);
+    const routedConfig = llmConfigFromEnv({
+      LLM_API_KEY: "wm-key",
+      OPENROUTER_API_KEY: "or-key",
+    });
+    expect(await aiCompletion(routedConfig, messages)).toBe("OpenRouter default");
+    const [url, request] = fetchMock.mock.calls[0];
+    expect(url).toBe("https://openrouter.ai/api/v1/chat/completions");
+    expect(request.headers.Authorization).toBe("Bearer or-key");
   });
 
   it("ignores stale legacy provider settings rather than calling B3IQ", async () => {

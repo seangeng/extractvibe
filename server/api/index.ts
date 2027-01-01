@@ -14,6 +14,7 @@ import {
   getTier,
 } from "../lib/rate-limit";
 import { hmacSha256Hex, sha256Hex, randomHex } from "../lib/crypto";
+import { llmConfigFromEnv } from "../lib/ai";
 import { AgentBootstrapRequest } from "../schema/api";
 import { billingRouter } from "./billing";
 
@@ -507,7 +508,7 @@ apiRouter.get("/brand/:domain/export/:format", async (c) => {
     if (!content) {
       const { generateDesignMd } = await import("../lib/extractor/generate-design-md");
       const dm = await generateDesignMd(kit, {
-        llmConfig: { openRouterApiKey: c.env.OPENROUTER_API_KEY },
+        llmConfig: llmConfigFromEnv(c.env),
       });
       content = dm.content;
       await c.env.CACHE.put(`design-md:${domain}`, content, { expirationTtl: 60 * 60 * 72 });
@@ -567,9 +568,7 @@ apiRouter.get("/brand/:domain/design.md", async (c) => {
     }
     const { generateDesignMd } = await import("../lib/extractor/generate-design-md");
     const dm = await generateDesignMd(cachedKit, {
-      llmConfig: {
-        openRouterApiKey: c.env.OPENROUTER_API_KEY,
-      },
+      llmConfig: llmConfigFromEnv(c.env),
     });
     content = dm.content;
     await c.env.CACHE.put(`design-md:${domain}`, content, { expirationTtl: 60 * 60 * 72 });
@@ -640,9 +639,7 @@ apiRouter.get("/extract/:jobId/export/:format", async (c) => {
       // that pre-date the design.md feature.
       const { generateDesignMd } = await import("../lib/extractor/generate-design-md");
       const dm = await generateDesignMd(kit, {
-        llmConfig: {
-          openRouterApiKey: c.env.OPENROUTER_API_KEY,
-        },
+        llmConfig: llmConfigFromEnv(c.env),
       });
       await c.env.CACHE.put(`design-md:${jobId}`, dm.content, { expirationTtl: 60 * 60 * 72 });
       return new Response(dm.content, {

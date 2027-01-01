@@ -16,6 +16,8 @@ export interface Env {
   BETTER_AUTH_URL: string;
   // Required for voice, vibe, brand-kit discovery and DESIGN.md prose.
   OPENROUTER_API_KEY: string;
+  LLM_BASE_URL?: string;
+  LLM_API_KEY?: string;
   GITHUB_CLIENT_ID: string;
   GITHUB_CLIENT_SECRET: string;
   GOOGLE_CLIENT_ID: string;
