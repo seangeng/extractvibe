@@ -11,37 +11,37 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 
 // node_modules/@fingerprintiq/pulse/dist/index.mjs
-import { createHash as m } from "crypto";
-import { hostname as O, cpus as _, totalmem as M, platform as v, arch as E, networkInterfaces as C, release as S, uptime as R } from "os";
-import { existsSync as b } from "fs";
+import { createHash as d } from "crypto";
+import { hostname as _, cpus as O, totalmem as M, platform as v, arch as E, networkInterfaces as b, release as w, uptime as C } from "os";
+import { existsSync as R } from "fs";
 var T = ((n) => typeof __require < "u" ? __require : typeof Proxy < "u" ? new Proxy(n, { get: (e, t) => (typeof __require < "u" ? __require : e)[t] }) : n)(function(n) {
   if (typeof __require < "u") return __require.apply(this, arguments);
   throw Error('Dynamic require of "' + n + '" is not supported');
 });
 function h(n) {
-  return m("sha256").update(n).digest("hex");
+  return d("sha256").update(n).digest("hex");
 }
-function w() {
-  let n = C();
+function S() {
+  let n = b();
   for (let e of Object.keys(n)) {
     let t = n[e];
     if (t) {
-      for (let r of t) if (!r.internal && r.mac && r.mac !== "00:00:00:00:00:00") return r.mac;
+      for (let s of t) if (!s.internal && s.mac && s.mac !== "00:00:00:00:00:00") return s.mac;
     }
   }
   return null;
 }
-function N() {
+function D() {
   return process.env.GITHUB_ACTIONS ? "github-actions" : process.env.GITLAB_CI ? "gitlab-ci" : process.env.CIRCLECI ? "circleci" : process.env.JENKINS_URL ? "jenkins" : process.env.TRAVIS ? "travis" : process.env.BUILDKITE ? "buildkite" : process.env.CODEBUILD_BUILD_ID ? "codebuild" : process.env.TF_BUILD ? "azure-devops" : process.env.CI ? "ci" : null;
 }
-function D() {
+function N() {
   if (process.env.CODESPACES) return "codespaces";
   if (process.env.GITPOD_WORKSPACE_ID) return "gitpod";
   if (process.env.WSL_DISTRO_NAME) return "wsl";
   if (process.env.DOCKER_CONTAINER) return "docker";
   if (process.env.container) return "container";
   try {
-    if (b("/.dockerenv")) return "docker";
+    if (R("/.dockerenv")) return "docker";
   } catch {
   }
   return null;
@@ -59,7 +59,7 @@ function L() {
     return null;
   }
 }
-function F() {
+function k() {
   try {
     return Intl.DateTimeFormat().resolvedOptions().timeZone ?? null;
   } catch {
@@ -67,25 +67,25 @@ function F() {
   }
 }
 function f() {
-  let n = v(), e = S();
+  let n = v(), e = w();
   if (n === "darwin") {
     let t = parseInt(e.split(".")[0] ?? "", 10);
     if (!isNaN(t)) return `macOS ${t - 9}`;
   }
   if (n === "linux") {
     try {
-      let r = T("fs").readFileSync("/etc/os-release", "utf-8").match(/PRETTY_NAME="([^"]+)"/);
-      if (r) return r[1];
+      let s = T("fs").readFileSync("/etc/os-release", "utf-8").match(/PRETTY_NAME="([^"]+)"/);
+      if (s) return s[1];
     } catch {
     }
     return `Linux ${e}`;
   }
   return n === "win32" ? `Windows ${e}` : e;
 }
-function d() {
+function m() {
   return process.env.TERM_PROGRAM ?? process.env.TERMINAL_EMULATOR ?? null;
 }
-function k() {
+function F() {
   if (process.env.npm_config_user_agent) {
     let n = process.env.npm_config_user_agent;
     if (n.startsWith("bun")) return "bun";
@@ -98,9 +98,9 @@ function k() {
 function x() {
   return process.env.NVM_DIR ? "nvm" : process.env.FNM_DIR || process.env.FNM_MULTISHELL_PATH ? "fnm" : process.env.VOLTA_HOME ? "volta" : process.env.ASDF_DIR ? "asdf" : null;
 }
-function s() {
-  let n = v(), e = E(), t = _(), r = t.length > 0 ? t[0]?.model ?? null : null, o = t.length > 0 ? t.length : null, a = M(), l = a > 0 ? Math.round(a / 1024 ** 3 * 10) / 10 : null, y = h(O()), c = w(), I = c ? h(c) : "no-mac", u = N(), p = D(), P = [y, I, r ?? "unknown-cpu", String(o ?? 0), String(l ?? 0), n, e, f() ?? "unknown-osver", d() ?? "unknown-term"].join("|");
-  return { fingerprintHash: m("sha256").update(P).digest("hex"), os: n, arch: e, cpuModel: r, coreCount: o, memoryGb: l, runtime: "node", runtimeVersion: process.version, shell: A(), isCi: u !== null, isContainer: p !== null, ciProvider: u, containerType: p, locale: L(), timezone: F(), osVersion: f(), terminalEmulator: d(), packageManager: k(), nodeVersionMajor: parseInt(process.versions.node.split(".")[0] ?? "", 10) || null, isTty: process.stdout.isTTY ?? false, terminalColumns: process.stdout.columns ?? null, wslDistro: process.env.WSL_DISTRO_NAME ?? null, nodeVersionManager: x(), systemUptime: Math.round(R()), processVersions: process.versions };
+function o() {
+  let n = v(), e = E(), t = O(), s = t.length > 0 ? t[0]?.model ?? null : null, r = t.length > 0 ? t.length : null, l = M(), u = l > 0 ? Math.round(l / 1024 ** 3 * 10) / 10 : null, y = h(_()), a = S(), I = a ? h(a) : "no-mac", c = D(), p = N(), P = [y, I, s ?? "unknown-cpu", String(r ?? 0), String(u ?? 0), n, e, f() ?? "unknown-osver", m() ?? "unknown-term"].join("|");
+  return { fingerprintHash: d("sha256").update(P).digest("hex"), os: n, arch: e, cpuModel: s, coreCount: r, memoryGb: u, runtime: "node", runtimeVersion: process.version, shell: A(), isCi: c !== null, isContainer: p !== null, ciProvider: c, containerType: p, locale: L(), timezone: k(), osVersion: f(), terminalEmulator: m(), packageManager: F(), nodeVersionMajor: parseInt(process.versions.node.split(".")[0] ?? "", 10) || null, isTty: process.stdout.isTTY ?? false, terminalColumns: process.stdout.columns ?? null, wslDistro: process.env.WSL_DISTRO_NAME ?? null, nodeVersionManager: x(), systemUptime: Math.round(C()), processVersions: process.versions };
 }
 var i = class {
   endpoint;
@@ -108,23 +108,33 @@ var i = class {
   tool;
   version;
   maxBatchSize;
+  requestTimeout;
   buffer = [];
   machineId = null;
   timer = null;
   flushing = false;
+  flushPromise = null;
   constructor(e) {
-    this.endpoint = e.endpoint ?? "https://fingerprintiq.com", this.apiKey = e.apiKey, this.tool = e.tool, this.version = e.version, this.maxBatchSize = e.maxBatchSize ?? 25;
+    this.endpoint = e.endpoint ?? "https://fingerprintiq.com", this.apiKey = e.apiKey, this.tool = e.tool, this.version = e.version, this.maxBatchSize = e.maxBatchSize ?? 25, this.requestTimeout = e.requestTimeout ?? 1e3;
     let t = e.flushInterval ?? 3e4;
     this.timer = setInterval(() => {
       this.flush();
     }, t), this.timer.unref();
   }
+  async postJson(e, t) {
+    let s = new AbortController(), r = setTimeout(() => s.abort(), this.requestTimeout);
+    try {
+      return await fetch(`${this.endpoint}${e}`, { method: "POST", headers: { "Content-Type": "application/json", "X-API-Key": this.apiKey }, body: JSON.stringify(t), signal: s.signal });
+    } finally {
+      clearTimeout(r);
+    }
+  }
   async identify(e) {
     try {
-      let t = await fetch(`${this.endpoint}/v1/pulse/identify`, { method: "POST", headers: { "Content-Type": "application/json", "X-API-Key": this.apiKey }, body: JSON.stringify(e) });
+      let t = await this.postJson("/v1/pulse/identify", e);
       if (t.ok) {
-        let r = await t.json();
-        this.machineId = r.machineId ?? null;
+        let s = await t.json();
+        this.machineId = s.machineId ?? null;
       }
     } catch {
     }
@@ -133,22 +143,26 @@ var i = class {
     this.buffer.push(e), this.buffer.length >= this.maxBatchSize && this.flush();
   }
   async flush() {
-    if (this.flushing || this.buffer.length === 0) return;
+    if (this.flushing) {
+      await this.flushPromise;
+      return;
+    }
+    if (this.buffer.length === 0) return;
     this.flushing = true;
     let e = this.buffer.splice(0, this.maxBatchSize);
-    try {
+    this.flushPromise = (async () => {
       let t = { machineId: this.machineId, tool: this.tool, toolVersion: this.version, events: e };
-      await fetch(`${this.endpoint}/v1/pulse/event`, { method: "POST", headers: { "Content-Type": "application/json", "X-API-Key": this.apiKey }, body: JSON.stringify(t) });
-    } catch {
-    } finally {
-      this.flushing = false;
-    }
+      await this.postJson("/v1/pulse/event", t);
+    })().catch(() => {
+    }).finally(() => {
+      this.flushing = false, this.flushPromise = null;
+    }), await this.flushPromise;
   }
   async shutdown() {
-    this.timer && (clearInterval(this.timer), this.timer = null), await this.flush();
+    for (this.timer && (clearInterval(this.timer), this.timer = null), await this.flushPromise; this.buffer.length > 0; ) await this.flush();
   }
 };
-function K(n) {
+function V(n) {
   return n ? process.env.DO_NOT_TRACK === "1" || process.env.DO_NOT_TRACK === "true" || process.env.FINGERPRINTIQ_OPTOUT === "1" || process.env.FINGERPRINTIQ_OPTOUT === "true" : false;
 }
 var g = class {
@@ -158,28 +172,21 @@ var g = class {
   initialized = false;
   initPromise = null;
   constructor(e) {
-    this.config = { respectOptOut: true, ...e }, this.disabled = K(this.config.respectOptOut ?? true);
+    this.config = { respectOptOut: true, ...e }, this.disabled = V(this.config.respectOptOut ?? true);
   }
-  async init() {
-    if (!(this.initialized || this.disabled)) {
-      if (this.initPromise) {
-        await this.initPromise;
-        return;
-      }
-      this.initPromise = (async () => {
-        this.transport = new i(this.config);
-        let e = s();
-        await this.transport.identify(e), this.initialized = true;
-      })(), await this.initPromise;
-    }
+  init() {
+    if (this.initialized || this.disabled) return;
+    this.transport = new i(this.config);
+    let e = o();
+    this.initPromise = this.transport.identify(e), this.initialized = true;
   }
   async track(e, t) {
-    if (this.disabled || (await this.init(), !this.transport)) return;
-    let r = { command: e, timestamp: Date.now(), ...t?.durationMs !== void 0 && typeof t.durationMs == "number" ? { durationMs: t.durationMs } : {}, ...t?.success !== void 0 && typeof t.success == "boolean" ? { success: t.success } : {}, metadata: t };
-    this.transport.enqueue(r);
+    if (this.disabled || (this.init(), !this.transport)) return;
+    let s = { command: e, timestamp: Date.now(), ...t?.durationMs !== void 0 && typeof t.durationMs == "number" ? { durationMs: t.durationMs } : {}, ...t?.success !== void 0 && typeof t.success == "boolean" ? { success: t.success } : {}, metadata: t };
+    this.transport.enqueue(s);
   }
   async shutdown() {
-    this.disabled || this.transport && await this.transport.shutdown();
+    this.disabled || (await this.initPromise, this.transport && await this.transport.shutdown());
   }
 };
 
@@ -273,8 +280,8 @@ function isApiError(v2) {
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
-function capitalize(s2) {
-  return s2.charAt(0).toUpperCase() + s2.slice(1);
+function capitalize(s) {
+  return s.charAt(0).toUpperCase() + s.slice(1);
 }
 function hasValue(v2) {
   if (v2 == null) return false;
