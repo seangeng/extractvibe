@@ -171,6 +171,7 @@
     ]
   },
   "integrations": {
+    "fingerprintiqSite": true,
     "rogeriq": {
       "enabled": true,
       "projectId": "prj_f2560rmkwdzqzqce",
